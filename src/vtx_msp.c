@@ -70,15 +70,6 @@ void vtx_set_pitmode(uint8_t pitmode)
     vtx_apply_hw(&g_cfg);
 }
 
-static inline void msp_tx_send(uint8_t owner, const uint8_t *buf, uint16_t len)
-{
-    if (owner == MSP_OWNER_USB) {
-        usb_uart_write_bytes((const char*)buf, len);
-    } else if (owner == MSP_OWNER_UART) {
-        uart1_tx_dma((uint8_t*)buf, len);
-    }
-}
-
 static inline bool freq_is_in_58ghz(uint16_t mhz)
 {
     return (mhz >= 5600 && mhz <= 6000);
@@ -86,10 +77,16 @@ static inline bool freq_is_in_58ghz(uint16_t mhz)
 
 void vtx_set_band_channel(int8_t band, uint8_t channel)
 {
-    if (freq_is_in_58ghz(g_bands[band].freq[channel])) {
+    const bool band_channel_in_table = band >= 1 && (unsigned)band <= NUM_BANDS && channel >= 1 && channel <= VTX_CHANNEL_COUNT;
+    if (!band_channel_in_table) {
+        return;
+    }
+
+    const uint16_t frequency = g_bands[band - 1].freq[channel - 1];
+    if (freq_is_in_58ghz(frequency)) {
         g_cfg.band = band;
         g_cfg.channel = channel;
-        g_cfg.frequency = g_bands[band-1].freq[channel-1];
+        g_cfg.frequency = frequency;
         vtx_apply_hw(&g_cfg);
     }
 }
@@ -169,8 +166,8 @@ static void handle_msp_set_vtx_config(uint8_t owner, const uint8_t *payload, uin
     (void)owner;
 
     const uint8_t vtx_type          = payload[0];
-    uint8_t band_raw                = payload[1];
-    uint8_t ch_raw                  = payload[2];
+    uint8_t band_raw                = payload[1]; // 1-based
+    uint8_t ch_raw                  = payload[2]; // 1-based
     uint8_t power_1based            = payload[3];
     uint8_t pitmode                 = payload[4];
     const uint16_t freq_mhz         = (uint16_t)payload[5] | ((uint16_t)payload[6] << 8);
@@ -199,10 +196,16 @@ static void handle_msp_set_vtx_config(uint8_t owner, const uint8_t *payload, uin
     g_cfg.channel = ch_raw;
     g_cfg.band = band_raw;
 
-    if (band_raw) {
-        g_cfg.frequency = g_bands[band_raw - 1].freq[ch_raw - 1];
-    } else {
+    // betaflight (the source of truth for VTX_MSP) always sends band, channel and frequency for both FACTORY and CUSTOM
+    // bands. see `vtx_msp.c\prepareMspFrame()` in BF.
+    // ardupilot does the same. see `AP_MSP_Telem_Backend::msp_process_out_vtx_config()` in AP.
+
+    const bool band_channel_in_table = band_raw && band_raw <= NUM_BANDS && ch_raw && ch_raw <= VTX_CHANNEL_COUNT;
+
+    if (freq_mhz) {
         g_cfg.frequency = freq_mhz;
+    } else if (band_channel_in_table) {
+        g_cfg.frequency = g_bands[band_raw - 1].freq[ch_raw - 1];
     }
 
     if (vtx_table_bands != vtx_get_band_count() || vtx_table_power_levels != g_vtx_power_level_count) {
