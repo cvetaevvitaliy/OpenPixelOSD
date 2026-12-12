@@ -15,7 +15,7 @@
 #include "uart.h"
 #include "usb.h"
 #include "vtx_power_levels.h"
-#include "flash.h"
+#include "eeprom.h"
 #include "led.h" // ASSUMPTION: already present in your tree (not something added by this file) -- if not, either add it or strip the led_set() calls below
 
 #include <string.h>

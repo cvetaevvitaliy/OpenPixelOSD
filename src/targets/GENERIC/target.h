@@ -26,8 +26,8 @@ typedef enum {
 //
 
 // If RGB LED support is added, then TIM8 has required features for driving by DMA.
-#define RGBLED_TIM8_CH1_Pin LL_GPIO_PIN_15
-#define RGBLED_TIM8_CH1_GPIO_Port GPIOA
+#define RGBLED_Pin LL_GPIO_PIN_15
+#define RGBLED_GPIO_Port GPIOA
 
 // If FRSKY PixelOSD protocol is added, a second UART can be used.
 #define FRSKY_PIXEL_OSD_TX_USART3_TX_Pin LL_GPIO_PIN_10

@@ -15,7 +15,7 @@ cmake_minimum_required(VERSION 3.22)
 # TARGET_BOARD, declared in that board's target.cmake (see below).
 set(BUILD_VARIANT "" CACHE STRING "Build variant: NO_OSC, BLINKY, MCO, PA_DEBUG, SWO, HD, GRAPHICS, COLOR (combine with +)")
 
-set(TARGET_MCU "" CACHE STRING "Target MCU (e.g., STM32G431, STM32G474)")
+set(TARGET_MCU "" CACHE STRING "Target MCU (e.g., STM32G431, STM32G474, STM32G564)")
 # set default to G431 if not specified
 if(NOT TARGET_MCU)
     set(TARGET_MCU STM32G431)
@@ -164,6 +164,18 @@ elseif(TARGET_MCU STREQUAL "STM32G474")
     set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/stm32g474ceux_flash.ld)
     set(STARTUP_ASSEMBLY_FILE ./src/stm32g4xx/startup_stm32g474xx.s)
     set(SOURCE src/fonts/font_system.c)
+elseif(TARGET_MCU STREQUAL "STM32G564")
+    message(STATUS "Building for STM32G564")
+    add_compile_definitions(
+            MCU_TYPE=\"STM32G564\"
+            STM32G564xx
+            STM32G5
+            USE_EXTERNAL_ENV
+            UX_INCLUDE_USER_DEFINE_FILE
+            USBD_INCLUDE_USER_DESC_CONFIG_FILE
+    )
+    set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/stm32g564xe_flash.ld)
+    set(SOURCE src/fonts/font_system.c)
 else()
     message(FATAL_ERROR "Unsupported MCU type: ${TARGET_MCU}")
 endif()
@@ -230,13 +242,13 @@ if(BUILD_VARIANT MATCHES "(^|\\+)HD($|\\+)")
     add_compile_definitions(USE_HD)
 endif()
 
-if(BUILD_VARIANT MATCHES "(^|\\+)COLOR($|\\+)" AND TARGET_MCU STREQUAL "STM32G474")
+if(BUILD_VARIANT MATCHES "(^|\\+)COLOR($|\\+)" AND (TARGET_MCU STREQUAL "STM32G474" OR TARGET_MCU STREQUAL "STM32G564"))
     message(STATUS "Building with color OSD")
     set(BUILD_NAME "${BUILD_NAME}_COLOR")
     add_compile_definitions(USE_COLOR)
 endif()
 
-if(BUILD_VARIANT MATCHES "(^|\\+)GRAPHICS($|\\+)" AND TARGET_MCU STREQUAL "STM32G474")
+if(BUILD_VARIANT MATCHES "(^|\\+)GRAPHICS($|\\+)" AND (TARGET_MCU STREQUAL "STM32G474" OR TARGET_MCU STREQUAL "STM32G564"))
     message(STATUS "Building with graphical OSD")
     set(BUILD_NAME "${BUILD_NAME}_GRAPHICS")
     add_compile_definitions(USE_GRAPHICS)
@@ -248,7 +260,72 @@ add_compile_definitions(
 )
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -T${LINKER_SCRIPT}")
 
-add_subdirectory(cmake/stm32)
+
+if(TARGET_MCU MATCHES "^STM32G4")
+    add_subdirectory(cmake/stm32)
+    set(MCU_SRC ./src/stm32g4xx/peripherals/adc.c
+                ./src/stm32g4xx/peripherals/comp.c
+                ./src/stm32g4xx/peripherals/dac.c
+                ./src/stm32g4xx/peripherals/dbgu.c
+                ./src/stm32g4xx/peripherals/dma.c
+                ./src/stm32g4xx/peripherals/flash.c
+                ./src/stm32g4xx/peripherals/gpio.c
+                ./src/stm32g4xx/peripherals/opamp.c
+                ./src/stm32g4xx/peripherals/tim.c
+                ./src/stm32g4xx/peripherals/uart.c
+                ./src/stm32g4xx/peripherals/usb.c
+                ./src/stm32g4xx/stm32g4xx_it.c
+                ./src/stm32g4xx/syscalls.c
+                ./src/stm32g4xx/sysmem.c
+                ./src/stm32g4xx/system_stm32g4xx.c
+                ./src/stm32g4xx/system.c
+                ./src/stm32g4xx/update_font.c)
+
+    set(MCU_DIR ./src/stm32g4xx/peripherals
+                ./src/stm32g4xx)
+
+    # Add linked libraries
+    target_link_libraries(${CMAKE_PROJECT_NAME} stm32cubemx)
+
+endif()
+
+if(TARGET_MCU MATCHES "^STM32G5")
+    add_subdirectory(cmake/MX2)
+    set(MCU_SRC ./src/stm32g5xx/peripherals/adc.c
+                ./src/stm32g5xx/peripherals/comp.c
+                ./src/stm32g5xx/peripherals/dac.c
+                ./src/stm32g5xx/peripherals/dbgu.c
+                ./src/stm32g5xx/peripherals/flash.c
+                ./src/stm32g5xx/peripherals/gpio.c
+                ./src/stm32g5xx/peripherals/opamp.c
+                ./src/stm32g5xx/peripherals/tim.c
+                ./src/stm32g5xx/peripherals/uart.c
+                ./src/stm32g5xx/peripherals/usb.c
+                ./src/stm32g5xx/mx_cortex_debug.c
+                ./src/stm32g5xx/mx_cortex_mpu.c
+                ./src/stm32g5xx/mx_cortex_nvic.c
+                ./src/stm32g5xx/mx_icache.c
+                ./src/stm32g5xx/mx_rcc.c
+                ./src/stm32g5xx/mx_usb_drd_fs.c
+                ./src/stm32g5xx/startup_stm32g564xx.c
+                ./src/stm32g5xx/syscalls.c
+                ./src/stm32g5xx/sysmem.c
+                ./src/stm32g5xx/system.c
+                ./src/stm32g5xx/system_stm32g5xx.c
+                ./src/stm32g5xx/update_font.c
+                ./src/stm32g5xx/USB_Device/mx_usbx_app.c
+                ./src/stm32g5xx/USB_Device/mx_usbx_device_cdc_acm.c
+                ./src/stm32g5xx/USB_Device/mx_usbx_device.c
+                ./Middlewares/segger/SEGGER_RTT.c
+                
+                )
+    set(MCU_DIR ./src/stm32g5xx/peripherals
+                ./src/stm32g5xx
+                ./Middlewares/segger)
+    # Add linked libraries
+    target_link_libraries(${CMAKE_PROJECT_NAME} stm32cubemx2)
+
+endif()
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -259,41 +336,26 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         ${STARTUP_ASSEMBLY_FILE}
         ${SOURCE}
         ${VTX_SRC}
-        ./src/stm32g4xx/stm32g4xx_it.c
-        ./src/stm32g4xx/system_stm32g4xx.c
-        ./src/stm32g4xx/sysmem.c
-        ./src/stm32g4xx/syscalls.c
-        ./src/stm32g4xx/system.c
-        ./src/stm32g4xx/dbgu.c
-        ./src/msp/msp.c
-        ./src/adc.c
+        ${MCU_SRC}
         ./src/canvas_char.c
-        ./src/comp.c
-        ./src/dac.c
-        ./src/dma.c
-        ./src/flash.c
-        ./src/gpio.c
+        ./src/eeprom.c
         ./src/led.c
+        ./src/main.c
         ./src/msp_displayport.c
         ./src/msp_fc.c
-        ./src/opamp.c
+        ./src/msp/msp.c
         ./src/settings.c
         ./src/settingsMenu.c
-        ./src/tim.c
         ./src/video_color.c
         ./src/video_gen.c
         ./src/video_graphics.c
         ./src/video_overlay.c
-        ./src/uart.c
-        ./src/usb.c
-        ./src/main.c
-        ./src/fonts/update_font.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
         ${TARGET_BOARD_DIR}
-        ./src/stm32g4xx
+        ${MCU_DIR}
         ./src/msp
         ./src
 )
@@ -302,13 +364,6 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 
 )
-
-# Add linked libraries
-target_link_libraries(${CMAKE_PROJECT_NAME}
-        stm32cubemx
-
-)
-
 
 # Generate hex and bin files
 set(HEX_FILE ${CMAKE_PROJECT_NAME}_${TARGET_MCU}${BUILD_NAME}.hex)

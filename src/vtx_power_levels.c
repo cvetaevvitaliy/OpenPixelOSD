@@ -26,7 +26,7 @@
 #include "vtx_power_levels.h"
 
 #if defined(USE_PA)
-#include "flash.h"
+#include "eeprom.h"
 #include <string.h>
 
 #define EEPROM_HEADER_BLOCK        0

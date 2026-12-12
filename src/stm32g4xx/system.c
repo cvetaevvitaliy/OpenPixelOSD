@@ -3,6 +3,7 @@
  * Copyright (C) 2025 Vitaliy N <vitaliy.nimych@gmail.com>
  */
 #include "system.h"
+#include "msp.h"
 
 void Error_Handler(void)
 {
@@ -12,6 +13,11 @@ void Error_Handler(void)
     }
 }
 
+void system_init(void)
+{
+  HAL_Init();
+  SystemClock_Config();
+}
 
 void SystemClock_Config(void)
 {
@@ -81,4 +87,35 @@ LL_RCC_HSI48_Enable();
 #if defined(BUILD_VARIANT_MCO)
     LL_RCC_ConfigMCO(LL_RCC_MCO1SOURCE_SYSCLK, LL_RCC_MCO1_DIV_16);
 #endif
+}
+
+void check_bootloader(void) 
+{
+  LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_PWR);
+  LL_PWR_EnableBkUpAccess();
+
+  if(LL_RTC_BKP_GetRegister(RTC, LL_RTC_BKP_DR1) == MSP_REBOOT_BOOTLOADER_ROM) {
+    LL_RTC_BKP_SetRegister(RTC, LL_RTC_BKP_DR1, MSP_REBOOT_FIRMWARE);
+    __disable_irq();
+
+    // 2. SysTick stoppen
+    SysTick->CTRL = 0;
+    SysTick->LOAD = 0;
+    SysTick->VAL  = 0;
+
+    LL_RCC_DeInit();
+    LL_PWR_DisableBkUpAccess();
+    LL_SYSCFG_SetRemapMemory(LL_SYSCFG_REMAP_SYSTEMFLASH);
+
+
+    SCB->VTOR = BOOTLOADER_ADDR;
+
+    uint32_t bootloaderStack = *(uint32_t *)(BOOTLOADER_ADDR);
+    __set_MSP(bootloaderStack);
+
+    uint32_t bootloaderEntryAddr = *(uint32_t *)(BOOTLOADER_ADDR + 4);
+    funcPtr bootloaderEntry = (funcPtr)bootloaderEntryAddr;
+
+    bootloaderEntry();
+  }
 }

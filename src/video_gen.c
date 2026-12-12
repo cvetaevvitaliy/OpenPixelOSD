@@ -11,7 +11,7 @@
 
 #define NTSC_LINE_FREQ        15734.2657f
 #define PAL_LINE_FREQ         15625.f
-#define GEN_TIMER_CLOCK_FREQ  (170000000)
+#define GEN_TIMER_CLOCK_FREQ  (SYSCLCKMHZ * 1000000UL)
 #define PAL_HSYNC_TIME        (0.0000047f)
 #define PAL_LSYNC_TIME        (0.0000273f)
 #define PAL_LINE_TIME         (0.0000640f)
@@ -180,52 +180,87 @@ volatile const uint16_t blank_pal_signal[GEN_BLANK_PAL_LINES] =
 
 CCMRAM_BSS volatile bool video_gen_enabled = false;
 
+#if defined(STM32G5)
+uint32_t *DMA_VIDEO_GEN_DAC_get_lli_reg(void);
+uint32_t *DMA_VIDEO_GEN_TIM_get_lli_reg(void);
+#endif
+
 void video_gen_start(void)
 {
     if (video_gen_enabled == false) {
-        LL_TIM_CC_EnableChannel(TIM17, LL_TIM_CHANNEL_CH1);
-        LL_TIM_EnableAllOutputs(TIM17);
         LL_TIM_SetCounter(TIM17, 0);
 
-        LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_6);
-        LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_6, (uint32_t)blank_pal_signal);
-        LL_DMA_SetPeriphAddress(DMA1, LL_DMA_CHANNEL_6, (uint32_t)&TIM17->ARR);
-        LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_6, GEN_BLANK_PAL_LINES);
-        LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_6);
-        LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_5);
-        LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_5, (uint32_t)&sync_levels);     
-        LL_DMA_SetPeriphAddress(DMA1, LL_DMA_CHANNEL_5, (uint32_t)&DAC3->DHR12R1);
-        LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_5, 2);
-        LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_5);
+        LL_TIM_CC_EnableChannel(TIM17, LL_TIM_CHANNEL_CH1);
+        LL_TIM_EnableAllOutputs(TIM17);
+
+        #if defined(STM32G5)
+        LL_DMA_DisableChannel(DMA_VIDEO_GEN_DAC);
+        LL_DMA_ResetChannel(DMA_VIDEO_GEN_DAC);
+        LL_DMA_SetBlkDataLength(DMA_VIDEO_GEN_DAC, 0);
+        DMA_VIDEO_GEN_DAC_get_lli_reg()[LL_DMA_NODE_CBR1_REG_OFFSET] = 2 * sizeof(sync_levels[0]);
+        DMA_VIDEO_GEN_DAC_get_lli_reg()[LL_DMA_NODE_CSAR_REG_OFFSET] = (uint32_t)&sync_levels;
+        DMA_VIDEO_GEN_DAC_get_lli_reg()[LL_DMA_NODE_CDAR_REG_OFFSET] = (uint32_t)&DAC6->DHR12R1;
+        LL_DMA_EnableChannel(DMA_VIDEO_GEN_DAC);
+
+        LL_DMA_DisableChannel(DMA_VIDEO_GEN_TIM);
+        LL_DMA_ResetChannel(DMA_VIDEO_GEN_TIM);
+        LL_DMA_SetBlkDataLength(DMA_VIDEO_GEN_TIM, 0 );
+        DMA_VIDEO_GEN_TIM_get_lli_reg()[LL_DMA_NODE_CBR1_REG_OFFSET] = sizeof(blank_pal_signal);
+        DMA_VIDEO_GEN_TIM_get_lli_reg()[LL_DMA_NODE_CSAR_REG_OFFSET] = (uint32_t)blank_pal_signal;
+        DMA_VIDEO_GEN_TIM_get_lli_reg()[LL_DMA_NODE_CDAR_REG_OFFSET] = (uint32_t)&TIM17->ARR;
+        LL_DMA_EnableChannel(DMA_VIDEO_GEN_TIM);
+
+        #else
+        LL_DMA_DisableChannel(DMA_VIDEO_GEN_TIM);
+        LL_DMA_SetMemoryAddress(DMA_VIDEO_GEN_TIM, (uint32_t)blank_pal_signal);
+        LL_DMA_SetPeriphAddress(DMA_VIDEO_GEN_TIM, (uint32_t)&TIM17->ARR);
+        LL_DMA_SetDataLength(DMA_VIDEO_GEN_TIM, GEN_BLANK_PAL_LINES);
+        LL_DMA_EnableChannel(DMA_VIDEO_GEN_TIM);
+
+        LL_DMA_DisableChannel(DMA_VIDEO_GEN_DAC);
+        LL_DMA_SetMemoryAddress(DMA_VIDEO_GEN_DAC, (uint32_t)&sync_levels);     
+        LL_DMA_SetPeriphAddress(DMA_VIDEO_GEN_DAC, (uint32_t)&DAC3->DHR12R1);
+        LL_DMA_SetDataLength(DMA_VIDEO_GEN_DAC, 2);
+        LL_DMA_EnableChannel(DMA_VIDEO_GEN_DAC);
+        #endif
 
         LL_TIM_DisableCounter(TIM15);
-        LL_TIM_SetTriggerInput(TIM15, LL_TIM_TS_ITR8);
+        LL_TIM_SetTriggerInput(TIM15, TIM15_TRIGGER_TIM17_OC1);
 
-        LL_TIM_EnableCounter(TIM17);
         LL_TIM_EnableDMAReq_CC1(TIM17);
         LL_TIM_EnableDMAReq_UPDATE(TIM17);
+        LL_TIM_EnableCounter(TIM17);
 
-        LL_TIM_DisableIT_CC1(TIM3);
-        LL_TIM_DisableIT_UPDATE(TIM3);
+        #if defined(USE_COLOR)
+        LL_TIM_DisableIT_CC1(TIM_COLOR);
+        LL_TIM_DisableIT_UPDATE(TIM_COLOR);
+        //LL_TIM_DisableCounter(TIM_COLOR);
+        LL_HRTIM_DisableOutput(HRTIM1, HRTIM_MOD_OUTPUT);
+        #endif
 
         video_gen_enabled = true;
     }
 }
 
+
 void video_gen_stop(void)
 {
     if (video_gen_enabled == true) {
-        LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_5);
-        LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_6);
+        LL_DMA_DisableChannel(DMA_VIDEO_GEN_DAC);
+        LL_DMA_DisableChannel(DMA_VIDEO_GEN_TIM);
         LL_TIM_DisableCounter(TIM17);
         LL_TIM_DisableAllOutputs(TIM17);
         LL_TIM_DisableDMAReq_CC1(TIM17);
         LL_TIM_DisableDMAReq_UPDATE(TIM17);
         LL_TIM_DisableCounter(TIM15);
-        LL_TIM_SetTriggerInput(TIM15, LL_TIM_TS_ITR1);
+        LL_TIM_SetTriggerInput(TIM15, TIM15_TRIGGER_TIM_SYNC_TRGO);
 
-        LL_TIM_EnableIT_CC1(TIM3);
-        LL_TIM_EnableIT_UPDATE(TIM3);
+        #if defined(USE_COLOR)
+        LL_HRTIM_EnableOutput(HRTIM1, HRTIM_MOD_OUTPUT);
+        LL_TIM_EnableIT_CC1(TIM_COLOR);
+        LL_TIM_EnableIT_UPDATE(TIM_COLOR);
+        LL_TIM_EnableCounter(TIM_COLOR);
+        #endif
 
         video_gen_enabled = false;
 

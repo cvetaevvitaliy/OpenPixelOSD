@@ -5,7 +5,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
-#include "video_overlay.h"
 #include "system.h"
 #include "main.h"
 #include "settings.h"
@@ -14,24 +13,17 @@
 #include "video_graphics.h"
 #include "led.h"
 #include "video_color.h"
+#include "video_overlay.h"
 
 #if !defined(USE_GRAPHICS)
 #include "fonts/font_betaflight.h"
 #include "logo/logo.h"
 #endif
 
-#define TIM2_TICK_MS        (1e6f / 170000000)
-
-// OPAMP1 multiplexer constants
-#define OPAMP_CONST_IO0     0x108000E1U  // Positive Input IO0 (e.g., PA1) -
-#define OPAMP_CONST_IO1     ((VIDEO_TOTAL_GAIN / VIDEO2_INPUT_GAIN) == 1 ? 0x108000E5U : 0x108000C5U)  // Positive Input IO1 (e.g., PA3) - video generator input
-#define OPAMP_CONST_IO2     ((VIDEO_TOTAL_GAIN / VIDEO1_INPUT_GAIN) == 1 ? 0x108000E9U : 0x108000C9U)  // Positive Input IO2 (e.g., PA7) - video input form camera
-
-#define OPAMP_CONST_DAC     0x108000EDU  // Positive Input DAC1_OUT1 (internal DAC) Follower mode
-#define OPAMP_CONST_DAC_MOD 0x108200CDU  // Positive Input DAC1_OUT1 (internal DAC) non inverting gain =2 with VINM0 pin for input or bias
+#define TIM_SYNC_TICK_MS    (1e6f / (SYSCLCKMHZ * 1000000UL))
 
 #define OFFSET_SYNC         300
-#define OFFSET_COLOR_LUM    100
+#define OFFSET_COLOR_LUM    50
 
 #define DAC_BLACK           DAC12BIT_FROM_MV(550)
 
@@ -61,8 +53,63 @@ static uint8_t sync_lost = SYNC_LOST_FRAMES_THRESHOLD;
 uint16_t minRenderLine = 14;
 uint16_t maxRenderLine = 0;
 
-const videoInput_t videoInputs[2] = { {LL_COMP_INPUT_PLUS_IO1, OPAMP_CONST_IO2, VIDEO1_INPUT_GAIN},
-                                      {LL_COMP_INPUT_PLUS_IO2, OPAMP_CONST_IO1, VIDEO2_INPUT_GAIN}};
+
+
+#if defined(STM32G5)
+const videoInput_t videoInputs[] =  { 
+                                      #if(VIDEO1_INPUT_ENABLED == true)
+                                      { COMP4, 
+                                        LL_COMP_INPUT_PLUS_IO1, 
+                                        OPAMP_CONST_IO0,
+                                        DAC10, 
+                                        LL_DAC_CHANNEL_1,
+                                        HRTIM_RSTxR_EXTEVNTB, 
+                                        VIDEO1_INPUT_GAIN },
+                                      #endif
+                                      #if(VIDEO2_INPUT_ENABLED == true)
+                                      { COMP5, 
+                                        LL_COMP_INPUT_PLUS_IO1, 
+                                        OPAMP_CONST_IO1,
+                                        DAC10, 
+                                        LL_DAC_CHANNEL_1,
+                                        HRTIM_RSTxR_EXTEVNTD, 
+                                        VIDEO2_INPUT_GAIN },
+                                      #endif
+                                      #if(VIDEO1_INPUT_ENABLED == true)
+                                      { COMP1, 
+                                        LL_COMP_INPUT_PLUS_IO1, 
+                                        OPAMP_CONST_IO2,
+                                        DAC8, 
+                                        LL_DAC_CHANNEL_1,
+                                        HRTIM_RSTxR_EXTEVNTF, 
+                                        VIDEO2_INPUT_GAIN },
+                                      #endif
+                                      };
+#else
+const videoInput_t videoInputs[] = { { COMP2, 
+                                        LL_COMP_INPUT_PLUS_IO1, 
+                                        OPAMP_CONST_IO2,
+                                        DAC3, 
+                                        LL_DAC_CHANNEL_2,
+                                        LL_HRTIM_RESETTRIG_EEV_1,
+                                        VIDEO1_INPUT_GAIN
+                                      },
+                                      #if(VIDEO2_INPUT_ENABLED == true)
+                                      { COMP2, 
+                                        LL_COMP_INPUT_PLUS_IO2, 
+                                        OPAMP_CONST_IO1,
+                                        DAC3, 
+                                        LL_DAC_CHANNEL_2,
+                                        LL_HRTIM_RESETTRIG_EEV_1,
+                                        VIDEO2_INPUT_GAIN
+                                      }
+                                      #endif
+                                    };
+#endif
+
+
+const uint8_t video_input_count = sizeof(videoInputs) / sizeof(videoInputs[0]);
+
 uint8_t activeVideoInput;
 
 uint16_t dac_buff[1 + DMA_DOUBLE_BUFFER][LINE_BUF_SZ];   // DAC double buffer for draw pixel (12-bit CH1)  DMA HALF_WORD/WORD
@@ -83,18 +130,17 @@ uint16_t triggerLine = TRIGGER_LINE;
 EXEC_RAM static void set_black_level(uint32_t new_level)
 {
   if (new_level > DAC12BIT_FROM_MV(OFFSET_SYNC))
-    sync_levels[0] = (new_level - DAC12BIT_FROM_MV(OFFSET_SYNC)) * VIDEO_TOTAL_GAIN;
+    sync_levels[IS_G5 ? 1 : 0] = (new_level - DAC12BIT_FROM_MV(OFFSET_SYNC)) * VIDEO_TOTAL_GAIN;
   else
-    sync_levels[0] = 0;
-  sync_levels[1] = new_level * VIDEO_TOTAL_GAIN;
-  
+    sync_levels[IS_G5 ? 1 : 0] = 0;
+  sync_levels[IS_G5 ? 0 : 1] = new_level * VIDEO_TOTAL_GAIN;
+
   for (uint8_t x = 0; x<16; x++) {
     if (colorMap[colorMapIdx][x].phase > 0 && !video_gen_enabled) 
       video_levels[x] = new_level + DAC12BIT_FROM_MV(colorMap[colorMapIdx][x].luminance + OFFSET_COLOR_LUM);
     else
       video_levels[x] = (new_level + DAC12BIT_FROM_MV(colorMap[colorMapIdx][x].luminance)) * VIDEO_TOTAL_GAIN;
   } 
-
 }
 
 static void init_buffers()
@@ -115,24 +161,25 @@ static void set_video_source(uint32_t source)
     if (colorMap[colorMapIdx][x].phase < 0) {
       opa_vals[x] = video_source;
     } else if (colorMap[colorMapIdx][x].phase > 0 && !video_gen_enabled) {
-      opa_vals[x] = OPAMP_CONST_DAC_MOD;
+      opa_vals[x] = OPAMP_CONST_DAC_COLOR;
     } else {
       opa_vals[x] = OPAMP_CONST_DAC;
     }
   }
-  OPAMP1->CSR = source;
+  OPAMP_OSD->CSR = source;
 }
 
 void set_video_input(uint8_t input)
 {
-  if(input)
-    activeVideoInput = 1;
+  if(input < video_input_count)
+    activeVideoInput = input;
   else
     activeVideoInput = 0;
 
   sync_lost = 1;
 
-  LL_COMP_SetInputPlus(COMP2, videoInputs[activeVideoInput].compInput);
+  COMP_set_sync(&videoInputs[activeVideoInput]);
+
 }
 
 void set_video_mode(videoMode_t mode)
@@ -161,10 +208,11 @@ static void show_version(void)
 
     sprintf(str, "MCU: %s", MCU_TYPE);
     uint8_t col = (COLUMN_SIZE - strlen(str)) / 2;
-    canvas_char_write(col, ROW_SIZE - 6, str, strlen(str), 0);
+    canvas_char_write(col, ROW_SIZE - 5, str, strlen(str), 1);
     sprintf(str, "FW: %s", FW_VERSION);
-    canvas_char_write(col, ROW_SIZE - 7, str, strlen(str), 0);
+    canvas_char_write(col, ROW_SIZE - 7, str, strlen(str), 2);
     canvas_char_draw_complete();
+
 }
 
 void video_overlay_init(void)
@@ -180,51 +228,25 @@ void video_overlay_init(void)
     video_color_init();
 #endif
 
-    DAC1_Init(); // DAC1_CH1 for video detection
-    DAC3_Init(); // DAC3_CH1 for render line
-    OPAMP1_Init(); // OPAMP1 as multiplexer for video source selection
-    TIM1_Init(); // TIM1 for video line generation
-    TIM2_Init(); // TIM2 detect HSYNC VSYNC video input
-    
-    TIM15_Init(); // TIM15 delay for video line generation start
-    TIM17_Init(); // TIM17 for video generator
-    COMP2_Init(); // COMP2 for video sync detection
-    
-    LL_OPAMP_Enable(OPAMP1);
-
-    LL_COMP_Enable(COMP2);
-    LL_COMP_Enable(COMP3);
-
-    LL_TIM_EnableIT_CC2(TIM2);
-    LL_TIM_EnableIT_CC3(TIM2);
-    LL_TIM_EnableCounter(TIM2);
-    LL_TIM_CC_EnableChannel(TIM2, LL_TIM_CHANNEL_CH2);
-
-    LL_DAC_Enable(DAC3, LL_DAC_CHANNEL_2);
-    LL_DAC_Enable(DAC3, LL_DAC_CHANNEL_1);
-
-    LL_DAC_Enable(DAC1, LL_DAC_CHANNEL_1);
-    LL_DAC_Enable(DAC1, LL_DAC_CHANNEL_2);
-
-    LL_TIM_EnableIT_UPDATE(TIM17);
-
-    LL_DAC_ConvertData12RightAligned(DAC3, LL_DAC_CHANNEL_2, (DAC12BIT_FROM_MV(SYNC_START_MV)) * videoInputs[activeVideoInput].gain);
+    DAC_Init(); 
+    OPAMP_Init();
+    COMP_Init(); 
+    TIM_OSD_init();    
 
     show_version();
     video_gen_enabled = true;
     video_gen_stop();
-#if(VIDEO1_INPUT_ENABLED == false)
-    set_video_input(1);
-#elif(VIDEO2_INPUT_ENABLED == false)
-    set_video_input(0);
-#else
     set_video_input(settings.activeVideoInput);
-#endif
-    
+
+    LL_DAC_ConvertData12RightAligned( videoInputs[activeVideoInput].dac, 
+                                      videoInputs[activeVideoInput].dacCH, 
+                                      (DAC12BIT_FROM_MV(SYNC_START_MV)) * videoInputs[activeVideoInput].gain);
+
     set_video_mode(MODE_PAL);
+    
     video_gen_start();
-    set_black_level(DAC_BLACK);
     set_video_source(OPAMP_CONST_DAC);
+    set_black_level(DAC_BLACK);
 
     if (settings.displayportEnabled) {
       setSyncMode(AUTOMATIC);
@@ -242,7 +264,9 @@ void scan_sync_voltage() {
       sync_voltage = SYNC_SCAN_MIN_MV;
     } 
 
-    LL_DAC_ConvertData12RightAligned(DAC3, LL_DAC_CHANNEL_2, DAC12BIT_FROM_MV(sync_voltage) * videoInputs[activeVideoInput].gain);
+    LL_DAC_ConvertData12RightAligned( videoInputs[activeVideoInput].dac, 
+                                      videoInputs[activeVideoInput].dacCH, 
+                                      DAC12BIT_FROM_MV(sync_voltage) * videoInputs[activeVideoInput].gain);
 }
 
 #if defined(USE_GRAPHICS)
@@ -260,7 +284,7 @@ EXEC_RAM void render_video_line(uint16_t line)
     phase = &phase_val[palPhase][0];
     phase_buff[buf_idx][0] = phase[2];
     #endif
-
+    
     if ((line < minRenderLine) || line >= minRenderLine + VIDEO_HEIGHT) {
       for (uint16_t i = 0; i < LINE_BUF_SZ; i++ ) {
         dac_buff[buf_idx][i] = luminance[1];
@@ -620,31 +644,30 @@ EXEC_RAM static void push_line_to_dma(uint16_t line, uint8_t frame)
     
     // Stop TIM1 and DMA channels
     LL_TIM_DisableCounter(TIM1);
-    LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1);
-    LL_DMA_DisableChannel(DMA2, LL_DMA_CHANNEL_1);
+    LL_DMA_DisableChannel(DMA_OSD_OPAMP);
+    LL_DMA_DisableChannel(DMA_OSD_DAC);
     #ifdef USE_COLOR
-    LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_8);
+    LL_DMA_DisableChannel(DMA_OSD_COLOR);
     #endif
 
     // Configure length and addresses
-    LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_1, (uint32_t)&opamp_buff[buf_idx ^ DMA_DOUBLE_BUFFER][0]); // ! send previous buffer
-    LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_1, LINE_BUF_SZ);
-    LL_DMA_SetMemoryAddress(DMA2, LL_DMA_CHANNEL_1, (uint32_t)&dac_buff[buf_idx ^ DMA_DOUBLE_BUFFER][0]); // ! send previous buffer
-    LL_DMA_SetDataLength(DMA2, LL_DMA_CHANNEL_1, (LINE_BUF_SZ));
+    LL_DMA_SetSrcAddress(DMA_OSD_OPAMP, (uint32_t)&opamp_buff[buf_idx ^ DMA_DOUBLE_BUFFER][0]); // ! send previous buffer
+    LL_DMA_SetBlkDataLength(DMA_OSD_OPAMP, LINE_BUF_SZ * (IS_G5 ? sizeof(opamp_buff[0][0]) : 1U));
+    LL_DMA_SetSrcAddress(DMA_OSD_DAC, (uint32_t)&dac_buff[buf_idx ^ DMA_DOUBLE_BUFFER][0]); // ! send previous buffer
+    LL_DMA_SetBlkDataLength(DMA_OSD_DAC, LINE_BUF_SZ * (IS_G5 ? sizeof(dac_buff[0][0]) : 1U));
 
     // Enable DMA request for DAC
-    LL_DAC_EnableDMAReq(DAC3, LL_DAC_CHANNEL_1);
-
+    LL_DAC_EnableDMAReq(DAC_OSD, LL_DAC_CHANNEL_1);
     if ((line > minRenderLine - (1 - DMA_DOUBLE_BUFFER))) {
       // Enable DMA channels
-      LL_DMA_EnableChannel(DMA2, LL_DMA_CHANNEL_1); // first start DAC channel
-      LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_1);
+      LL_DMA_EnableChannel(DMA_OSD_DAC); // first start DAC channel
+      LL_DMA_EnableChannel(DMA_OSD_OPAMP);
 
       #ifdef USE_COLOR
       if(syncState == SYNC_STATE_EXTERNAL) {
-        LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_8, (uint32_t)&phase_buff[buf_idx ^ DMA_DOUBLE_BUFFER][(colorDelay / TIM1_AUTORELOAD ) & 0x07]); // ! send previous buffer
-        LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_8, LINE_BUF_SZ);
-        LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_8);
+        LL_DMA_SetSrcAddress(DMA_OSD_COLOR, (uint32_t)&phase_buff[buf_idx ^ DMA_DOUBLE_BUFFER][(colorDelay / TIM1_AUTORELOAD ) & 0x07]); // ! send previous buffer
+        LL_DMA_SetBlkDataLength(DMA_OSD_COLOR, LINE_BUF_SZ * (IS_G5 ? sizeof(phase_buff[0][0]) : 1U) );
+        LL_DMA_EnableChannel(DMA_OSD_COLOR);
       }
       #endif
 
@@ -675,7 +698,7 @@ EXEC_RAM static inline void pars_video_signal(uint32_t tim_tick)
     static uint8_t halfLine = 0;
     static uint8_t frame = 0;
 
-    register float time_ns = (float)tim_tick * TIM2_TICK_MS;
+    register float time_ns = (float)tim_tick * TIM_SYNC_TICK_MS;
     if(time_ns > 59.f && time_ns < 67.5f) {
         video_line++;
         videoLineFull++;
@@ -686,15 +709,19 @@ EXEC_RAM static inline void pars_video_signal(uint32_t tim_tick)
         if (video_line <= maxRenderLine) {
           if(syncState == SYNC_STATE_EXTERNAL) {
             #ifdef USE_COLOR
-            // Detach line sync from COMP2
-            LL_TIM_SetETRSource(TIM2, LL_TIM_TIM2_ETRSOURCE_COMP3);
-            LL_TIM_SetRemap(TIM2, LL_TIM_TIM2_TI2_RMP_COMP3);
-            // Open trigger gate for HRTIM TIMER B colorbust synchronisation
-            LL_DAC_ConvertData12RightAligned(DAC3, LL_DAC_CHANNEL_2, DAC12BIT_FROM_MV(sync_voltage_black - 15) * videoInputs[activeVideoInput].gain);
-            LL_HRTIM_TIM_SetResetTrig(HRTIM1, LL_HRTIM_TIMER_B, LL_HRTIM_RESETTRIG_EEV_1);
+            // Detach line sync from COMP2           
+            COMP_set_sync(NULL);
+
+            // Open trigger gate for HRTIM TIMER SYNC colorbust synchronisation
+            LL_DAC_ConvertData12RightAligned( videoInputs[activeVideoInput].dac, 
+                                              videoInputs[activeVideoInput].dacCH, 
+                                              DAC12BIT_FROM_MV(sync_voltage_black - 15) * videoInputs[activeVideoInput].gain);
+            LL_HRTIM_TIM_SetResetTrig(HRTIM1, HRTIM_TIMER_SYNC, videoInputs[activeVideoInput].hrtimTrigger);
             #endif
           }
+          //led_set(TP1,1);
           push_line_to_dma(video_line, frame);
+          //led_set(TP1,0);
         } else if (video_line == maxRenderLine + 1) {
           RGB_led_send();
         }
@@ -715,15 +742,18 @@ EXEC_RAM static inline void pars_video_signal(uint32_t tim_tick)
         }
         
         if (vsync == 5) {
-          sync_voltage_low = DAC12BIT_TO_MV(LL_ADC_INJ_ReadConversionData12(ADC1,LL_ADC_INJ_RANK_1) / VIDEO_TOTAL_GAIN);
-          LL_TIM_OC_SetCompareCH1(TIM2, NS_TO_TICKS(BLACK_LEVEL_ADC_DELAY_NS));
+          sync_voltage_low = DAC12BIT_TO_MV(ADC_READ_INJ() / VIDEO_TOTAL_GAIN);
+
+          TIM_OC_SetCompareCH_ADC_INJ(TIM_SYNC, NS_TO_TICKS(BLACK_LEVEL_ADC_DELAY_NS));
         }
         if (vsync == 11) {
-          sync_voltage_black = DAC12BIT_TO_MV(LL_ADC_INJ_ReadConversionData12(ADC1,LL_ADC_INJ_RANK_1) / VIDEO_TOTAL_GAIN);
+          sync_voltage_black = DAC12BIT_TO_MV(ADC_READ_INJ() / VIDEO_TOTAL_GAIN);
           
           if((syncState == SYNC_STATE_EXTERNAL) && (sync_voltage_black > sync_voltage_low) && (sync_voltage_black - sync_voltage_low > 100)) {
-            sync_voltage = sync_voltage_black - ((sync_voltage_black - sync_voltage_low) / 2);
-            LL_DAC_ConvertData12RightAligned(DAC3, LL_DAC_CHANNEL_2, DAC12BIT_FROM_MV(sync_voltage) * videoInputs[activeVideoInput].gain);
+            sync_voltage = sync_voltage_black - ((sync_voltage_black - sync_voltage_low) /  2);
+            LL_DAC_ConvertData12RightAligned( videoInputs[activeVideoInput].dac, 
+                                              videoInputs[activeVideoInput].dacCH, 
+                                              DAC12BIT_FROM_MV(sync_voltage) * videoInputs[activeVideoInput].gain);
           }
         }
 
@@ -742,7 +772,7 @@ EXEC_RAM static inline void pars_video_signal(uint32_t tim_tick)
           #endif
 
           vsync = 4;
-          LL_TIM_OC_SetCompareCH1(TIM2, NS_TO_TICKS(LOW_SYNC_ADC_DELAY_NS));
+          TIM_OC_SetCompareCH_ADC_INJ(TIM_SYNC, NS_TO_TICKS(LOW_SYNC_ADC_DELAY_NS));
         }
 
     } else if (time_ns > 6.5f && time_ns < 7.5f) {
@@ -762,7 +792,7 @@ EXEC_RAM static inline void pars_video_signal(uint32_t tim_tick)
     }
 
     #ifdef TRIGGER_LINE
-      //led_set(TP2,0);
+      led_set(TP2,0);
     #endif
 }
 
@@ -770,8 +800,8 @@ EXEC_RAM static inline void check_resync(uint32_t tim_tick)
 {
     CCMRAM_BSS static uint8_t vsync = 0;
 
-    register float time_ns = (float)tim_tick * TIM2_TICK_MS;
-    if (time_ns > 29.0f && time_ns < 33.5f) {
+    register float time_ns = (float)tim_tick * TIM_SYNC_TICK_MS;
+    if (time_ns > 29.0f && time_ns < 35.0f) {
         vsync++;
     } else if (time_ns > 56.0f && time_ns < 58.0f) {
         if (vsync >= 4) {
@@ -800,13 +830,15 @@ EXEC_RAM static inline void check_resync(uint32_t tim_tick)
 }
 
 
-// Called from COMP2 & TIM2 event (video input)
-EXEC_RAM void TIM2_IRQHandler(void)
+// Called from TIM_SYNC event (video input)
+EXEC_RAM void TIM_SYNC_IRQHandler(void)
 {
-    if (LL_TIM_IsActiveFlag_CC2(TIM2)) {
+    #if IS_G5
+    if (LL_TIM_IsActiveFlag_CC1(TIM_SYNC)) {
+      //led_set(TP1,1);
       if (syncMode == EXTERNAL || syncMode == AUTOMATIC) {
           if (syncState == SYNC_STATE_SEARCH) {
-            check_resync(TIM2->CCR2);
+            check_resync(TIM_SYNC->CCR1);
           }
 
           if (syncState == SYNC_STATE_FOUND) {
@@ -822,46 +854,77 @@ EXEC_RAM void TIM2_IRQHandler(void)
             syncState = SYNC_STATE_EXTERNAL;
 
           } else if (syncState == SYNC_STATE_EXTERNAL) {
-              //led_set(TP1,1);
-              pars_video_signal(TIM2->CCR2);
-              //led_set(TP1,0);
-
-              set_black_level(LL_ADC_INJ_ReadConversionData12(ADC1,LL_ADC_INJ_RANK_1) / VIDEO_TOTAL_GAIN);
+              pars_video_signal(TIM_SYNC->CCR1);
+              set_black_level(ADC_READ_INJ() / VIDEO_TOTAL_GAIN);
           }
       }
-      LL_TIM_ClearFlag_CC2(TIM2);
+      LL_TIM_ClearFlag_CC1(TIM_SYNC);
+    }
+    #endif
+
+    if (LL_TIM_IsActiveFlag_CC2(TIM_SYNC)) {
+      if (syncMode == EXTERNAL || syncMode == AUTOMATIC) {
+          if (syncState == SYNC_STATE_SEARCH) {
+            check_resync(TIM_SYNC->CCR2);
+          }
+
+          if (syncState == SYNC_STATE_FOUND) {
+            if (video_gen_enabled == true) {
+                video_gen_stop();
+            }
+            TRACE_INFO("Sync found\n");
+            #ifdef USE_COLOR
+            set_color_system(videoMode);
+            set_color_phase(videoMode);
+            #endif
+            set_video_source(videoInputs[activeVideoInput].opampInput);
+            syncState = SYNC_STATE_EXTERNAL;
+
+          } else if (syncState == SYNC_STATE_EXTERNAL) {
+              pars_video_signal(TIM_SYNC->CCR2);
+              set_black_level(ADC_READ_INJ() / VIDEO_TOTAL_GAIN);
+          }
+      }
+      LL_TIM_ClearFlag_CC2(TIM_SYNC);
     }
 
-    if (LL_TIM_IsActiveFlag_CC3(TIM2)) {
+    if (LL_TIM_IsActiveFlag_CC3(TIM_SYNC)) {
       // Stop pixel output
       if(syncState == SYNC_STATE_EXTERNAL) {
-        LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1);
-        LL_DMA_DisableChannel(DMA2, LL_DMA_CHANNEL_1);
+        LL_DMA_DisableChannel(DMA_OSD_OPAMP);
+        LL_DMA_DisableChannel(DMA_OSD_DAC);
         #ifdef USE_COLOR
-        LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_8);
+        LL_DMA_DisableChannel(DMA_OSD_COLOR);
         #endif
-        OPAMP1->CSR = video_source;
+        OPAMP_OSD->CSR = video_source;
       }
       
       #ifdef USE_COLOR
       if(syncState == SYNC_STATE_EXTERNAL) {
-        // Attach line sync to COMP2
-        LL_DAC_ConvertData12RightAligned(DAC3, LL_DAC_CHANNEL_2, DAC12BIT_FROM_MV(sync_voltage) * videoInputs[activeVideoInput].gain);
-        LL_TIM_SetETRSource(TIM2, LL_TIM_TIM2_ETRSOURCE_COMP2);
-        LL_TIM_SetRemap(TIM2, LL_TIM_TIM2_TI2_RMP_COMP2);
+        // Attach line sync to COMP
+        LL_DAC_ConvertData12RightAligned( videoInputs[activeVideoInput].dac, 
+                                          videoInputs[activeVideoInput].dacCH, 
+                                          DAC12BIT_FROM_MV(sync_voltage) * videoInputs[activeVideoInput].gain);
+        COMP_set_sync(&videoInputs[activeVideoInput]);
       }
       #endif
-      
-      LL_TIM_ClearFlag_CC3(TIM2);
+      LL_TIM_ClearFlag_CC3(TIM_SYNC);
     }
 }
 
+#if 1
 // Called form TIM17 event (video gen)
-EXEC_RAM void TIM1_TRG_COM_TIM17_IRQHandler(void)
+EXEC_RAM void TIM17_IRQHandler(void)
 {
     static uint32_t ARR_prev = 0;
+    if (LL_TIM_IsActiveFlag_CC1(TIM17)) {
+        LL_TIM_ClearFlag_CC1(TIM17);
+    }
+    if (LL_TIM_IsActiveFlag_TRIG(TIM17)) {
+        LL_TIM_ClearFlag_TRIG(TIM17);
+    }
     if (LL_TIM_IsActiveFlag_UPDATE(TIM17)) {
-      if(DMA1_Channel5->CNDTR == 1) {
+      if((DMA_VIDEO_GEN_DAC->CBR1 & DMA_CBR1_BNDT_Msk) == 4) {
         ARR_prev += TIM17->ARR;
       } else {
         if (video_gen_enabled == true) {
@@ -872,7 +935,25 @@ EXEC_RAM void TIM1_TRG_COM_TIM17_IRQHandler(void)
       LL_TIM_ClearFlag_UPDATE(TIM17);
     }
 }
+    #else
 
+// Called form TIM17 event (video gen)
+EXEC_RAM void TIM_VIDEO_GEN_IRQHandler(void)
+{
+    static uint32_t ARR_prev = 0;
+    if (LL_TIM_IsActiveFlag_UPDATE(TIM17)) {
+      if(DMA_VIDEO_GEN_DAC_halftransfer()) {
+        ARR_prev += TIM17->ARR;
+      } else {
+        if (video_gen_enabled == true) {
+            pars_video_signal(ARR_prev);
+        }
+        ARR_prev = TIM17->ARR;
+      }
+      LL_TIM_ClearFlag_UPDATE(TIM17);
+    }
+}
+#endif
 
 void video_sync_loop(void) {
   static uint32_t last_tick = 0;
@@ -883,7 +964,6 @@ void video_sync_loop(void) {
   }
 
   if (((HAL_GetTick() - last_tick) >= 25) || (frame_counter != last_frame)) {
-
     if(syncState == SYNC_STATE_SEARCH) {
       scan_sync_voltage();
     } 
@@ -895,8 +975,7 @@ void video_sync_loop(void) {
           syncState = SYNC_STATE_SEARCH;
           if (syncMode == AUTOMATIC) {
             video_gen_start();
-            LL_TIM_SetETRSource(TIM2, LL_TIM_TIM2_ETRSOURCE_COMP2);
-            LL_TIM_SetRemap(TIM2, LL_TIM_TIM2_TI2_RMP_COMP2);
+            COMP_set_sync(&videoInputs[activeVideoInput]);
             set_video_source(OPAMP_CONST_DAC);
             set_black_level(DAC_BLACK);
           }
@@ -925,8 +1004,7 @@ void setSyncMode(syncMode_t mode) {
       break;
     case INTERNAL:
       video_gen_start();
-      LL_TIM_SetETRSource(TIM2, LL_TIM_TIM2_ETRSOURCE_COMP2);
-      LL_TIM_SetRemap(TIM2, LL_TIM_TIM2_TI2_RMP_COMP2);
+      COMP_set_sync(&videoInputs[activeVideoInput]);
       set_video_source(OPAMP_CONST_DAC);
       set_black_level(DAC_BLACK);
       syncMode = INTERNAL;

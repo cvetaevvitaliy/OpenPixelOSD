@@ -92,8 +92,8 @@ typedef enum {
 //
 // Reserved pins for future features
 //
-#define RGBLED_TIM8_CH1_Pin LL_GPIO_PIN_15
-#define RGBLED_TIM8_CH1_GPIO_Port GPIOA
+#define RGBLED_Pin LL_GPIO_PIN_15
+#define RGBLED_GPIO_Port GPIOA
 
 #define FRSKY_PIXEL_OSD_TX_USART3_TX_Pin LL_GPIO_PIN_10
 #define FRSKY_PIXEL_OSD_TX_USART3_TX_GPIO_Port GPIOC

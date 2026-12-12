@@ -1,31 +1,14 @@
-
 #ifndef __MAIN_H
 #define __MAIN_H
 
-#include "stm32g4xx_hal.h"
-#include "stm32g4xx_ll_comp.h"
-#include "stm32g4xx_ll_exti.h"
-#include "stm32g4xx_ll_dac.h"
-#include "stm32g4xx_ll_dma.h"
-#include "stm32g4xx_ll_opamp.h"
-#include "stm32g4xx_ll_rcc.h"
-#include "stm32g4xx_ll_bus.h"
-#include "stm32g4xx_ll_crs.h"
-#include "stm32g4xx_ll_system.h"
-#include "stm32g4xx_ll_cortex.h"
-#include "stm32g4xx_ll_utils.h"
-#include "stm32g4xx_ll_pwr.h"
-#include "stm32g4xx_ll_spi.h"
-#include "stm32g4xx_ll_tim.h"
-#include "stm32g4xx_ll_hrtim.h"
-#include "stm32g4xx_ll_usart.h"
-#include "stm32g4xx_ll_gpio.h"
-#include "stm32g4xx_ll_adc.h"
-#include "stm32g4xx_ll_rtc.h"
-#include "trace.h"
-#include "target.h"
 
 #include <stdbool.h>
+#include "system.h"
+#include "video_overlay.h"
+
+#if !defined(UNUSED)
+#define UNUSED(x) ((void)(x))
+#endif /* UNUSED */
 
 #ifndef GIT_TAG
 #define GIT_TAG "-.-.-"
@@ -44,21 +27,21 @@
 #define MCU_TYPE "---------"
 #endif /* MCU_TYPE */
 
-#if defined(STM32G474xx) && defined(USE_COLOR)
+#if (defined(STM32G474xx) || defined(STM32G5)) && defined(USE_COLOR)
 #define IF_USE_COLOR(arg)                       arg
 #else
 #undef  USE_COLOR
 #define IF_USE_COLOR(...)                       { }
 #endif
 
-#if !defined(STM32G474xx) 
+#if !defined(STM32G474xx) && !defined(STM32G5)
 #undef  USE_GRAPHICS
 #endif
 
 #if defined(USE_GRAPHICS) && defined(USE_COLOR)
 #undef USE_HD
 #define ROW_SIZE                                15
-#define COLUMN_SIZE                             36
+#define COLUMN_SIZE                             (IS_G5 ? 30 : 32)
 #define OPAMP_DELAY                             13
 #define COLOR_DELAY_PAL                         70
 #define COLOR_DELAY_NTSC                        88
@@ -94,7 +77,7 @@
 #endif
 
 
-// Video input 1 PA7
+// Video input 1
 #ifndef VIDEO1_INPUT_ENABLED 
 #define VIDEO1_INPUT_ENABLED                    true
 #endif
@@ -102,7 +85,7 @@
 #define VIDEO1_INPUT_GAIN                       1
 #endif
 
-// Video input 2 PA3
+// Video input 2
 #ifndef VIDEO2_INPUT_ENABLED 
 #define VIDEO2_INPUT_ENABLED                    false
 #endif
@@ -110,23 +93,35 @@
 #define VIDEO2_INPUT_GAIN                       1
 #endif
 
+// Video input 3
+#ifndef VIDEO3_INPUT_ENABLED 
+#define VIDEO3_INPUT_ENABLED                    false
+#endif
+#ifndef VIDEO3_INPUT_GAIN
+#define VIDEO3_INPUT_GAIN                       1
+#endif
+
 #ifndef VIDEO_TOTAL_GAIN
 #define VIDEO_TOTAL_GAIN                        1
 #endif
 
 #if defined(USE_COLOR)
-#undef VIDEO1_INPUT_ENABLED
-#undef VIDEO2_INPUT_ENABLED
-#undef VIDEO_TOTAL_GAIN
-#define VIDEO1_INPUT_ENABLED                    true
-#define VIDEO2_INPUT_ENABLED                    false
+#undef VIDEO_TOTAL_GAINe
 #define VIDEO_TOTAL_GAIN                        2
+#if defined(STM32G474xx)
+#undef VIDEO2_INPUT_ENABLED
+#define VIDEO2_INPUT_ENABLED                    false
+#endif
+#endif
+
+#if (VIDEO1_INPUT_ENABLED == false) && (VIDEO2_INPUT_ENABLED == false) && (VIDEO3_INPUT_ENABLED == false)
+#error "No video input defined"
 #endif
 
 #define VISUAL_PICTURE_LINE_NS                  50000
 #define LINE_CENTER_NS                          31400
 
-#define NS_TO_TICKS(ns)                         (((ns) * 170UL) / 1000UL)
+#define NS_TO_TICKS(ns)                         (((ns) * SYSCLCKMHZ) / 1000UL)
 #define VISUAL_PICTURE_LINE_TICKS_MAX           (NS_TO_TICKS(VISUAL_PICTURE_LINE_NS))
 #define PIXELS_PER_LINE                         (COLUMN_SIZE * 12)
 #define TIM1_AUTORELOAD                         ((uint32_t)(VISUAL_PICTURE_LINE_TICKS_MAX / PIXELS_PER_LINE) - 1)
@@ -136,7 +131,7 @@
 #define BLACK_LEVEL_ADC_DELAY_NS                3300
 #define LOW_SYNC_ADC_DELAY_NS                   6000
 #define COLOR_BURST_SYNC_GATE_CLOSE_NS          2100
-#define VISIBLE_LINE_END_NS                     57000
+#define VISIBLE_LINE_END_NS                     59500
 
 typedef enum {
   PX_BLACK = 0,
@@ -192,10 +187,6 @@ typedef enum {
 #endif
 #endif
 
-#define EXEC_RAM __attribute__((section (".ccmram.text"), optimize("Ofast"))) /* exec functions from CCMRAM */
-#define CCMRAM_DATA __attribute__((section (".ccmram.data"))) /* initialized var */
-#define CCMRAM_BSS __attribute__((section (".ccmram.bss"))) /* uninitialized var */
-
 #define DAC12BIT_TO_MV(value)      (((uint32_t)(value) * 3300) / 4095)
 #define DAC12BIT_FROM_MV(mV)       (((uint32_t)(mV) * 4095) / 3300)
 
@@ -209,10 +200,6 @@ typedef enum {
 #define OPAMP1_VINPIO2_VIDEO2_IN_Pin            LL_GPIO_PIN_3
 #define OPAMP1_VINPIO2_VIDEO2_IN_GPIO_Port      GPIOA
 
-
-#define EXEC_RAM      __attribute__((section (".ccmram.text"), optimize("Ofast"))) /* exec functions from CCMRAM */
-#define CCMRAM_DATA   __attribute__((section (".ccmram.data"))) /* initialized var */
-#define CCMRAM_BSS    __attribute__((section (".ccmram.bss"))) /* uninitialized var */
 
 #define DAC12BIT_TO_MV(value)                   (((uint32_t)(value) * 3300) / 4095)
 #define DAC12BIT_FROM_MV(mV)                    (((uint32_t)(mV) * 4095) / 3300)
@@ -246,23 +233,17 @@ float adc_read_mcu_temp_c(void);
 void adc2_vdet_debug_status(bool *adc_enabled, bool *adc_ready, bool *dma_enabled, uint16_t *dma_remaining);
 #endif
 
-void DAC1_Init(void);
-void DAC3_Init(void);
-
+void DAC_Init(void);
 void dma_init(void);
+void OPAMP_Init(void);
+void TIM_OSD_init(void);
+void TIM_color_init(void);
 
-void OPAMP1_Init(void);
-
-void TIM1_Init(void);
-void TIM2_Init(void);
-void TIM3_Init(void);
 void TIM7_Init(void);
 void TIM8_Init(void);
-void TIM15_Init(void);
-void TIM17_Init(void);
-void HRTIM1_Init(void);
 
-void COMP2_Init(void);
-void COMP3_Init(void);
+void COMP_Init(void);
+void COMP_set_sync(const videoInput_t *input);
+
 
 #endif /* __MAIN_H */

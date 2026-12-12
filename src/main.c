@@ -11,7 +11,7 @@
 #include "video_overlay.h"
 #include "canvas_char.h"
 
-#include "flash.h"
+#include "eeprom.h"
 #include "led.h"
 #include "settings.h"
 #include "settingsMenu.h"
@@ -24,77 +24,65 @@
 #include "dbgu.h"
 #endif
 #include <stdio.h>
+#include <string.h>
 
 #if defined(USE_GRAPHICS)
 #include "video_graphics.h"
 #endif
 
-#define LED_BLINK_INTERVAL 100 // milliseconds
-#define DEBUG_LOOP_INTERVAL 1000 // milliseconds
+#define LED_BLINK_INTERVAL 500 // milliseconds
+#define DEBUG_LOOP_INTERVAL 200 // milliseconds
 #define LOGO_TIMEOUT_MS 4000 // 4 seconds
 
 void led_blink(void);
 void logo_timeout_check(void);
 
-extern volatile uint16_t sync_voltage;
+//extern volatile uint16_t sync_voltage;
+//extern uint16_t sync_voltage_low;
+//#if defined(USE_VTX)
+//extern double rf_detector;
+//#endif
+
+
+
+extern uint16_t sync_voltage_black;
 extern uint16_t sync_voltage_low;
-#if defined(USE_VTX)
-extern double rf_detector;
-#endif
-
-#define BOOTLOADER_ADDR  0x1FFF0000U
-typedef void (*funcPtr)(void);
-
-void check_bootloader(void) 
-{
-  LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_PWR);
-  LL_PWR_EnableBkUpAccess();
-
-  if(LL_RTC_BKP_GetRegister(RTC, LL_RTC_BKP_DR1) == MSP_REBOOT_BOOTLOADER_ROM) {
-    LL_RTC_BKP_SetRegister(RTC, LL_RTC_BKP_DR1, MSP_REBOOT_FIRMWARE);
-    __disable_irq();
-
-    // 2. SysTick stoppen
-    SysTick->CTRL = 0;
-    SysTick->LOAD = 0;
-    SysTick->VAL  = 0;
-
-    LL_RCC_DeInit();
-    LL_PWR_DisableBkUpAccess();
-    LL_SYSCFG_SetRemapMemory(LL_SYSCFG_REMAP_SYSTEMFLASH);
-
-
-    SCB->VTOR = BOOTLOADER_ADDR;
-
-    uint32_t bootloaderStack = *(uint32_t *)(BOOTLOADER_ADDR);
-    __set_MSP(bootloaderStack);
-
-    uint32_t bootloaderEntryAddr = *(uint32_t *)(BOOTLOADER_ADDR + 4);
-    funcPtr bootloaderEntry = (funcPtr)bootloaderEntryAddr;
-
-    bootloaderEntry();
-  }
-}
 
 void debug_print_loop(void)
 {
     static uint32_t last_tick = 0;
+    char buffer[31];
 
     if ((HAL_GetTick() - last_tick) >= DEBUG_LOOP_INTERVAL) {
         last_tick = HAL_GetTick();
-        TRACE_INFO("sync V:%i bl: %i sync low:%i \n",
-          sync_voltage, 
-          (uint16_t)DAC12BIT_TO_MV(sync_levels[1] / VIDEO_TOTAL_GAIN), 
-          sync_voltage_low
+
+        snprintf(buffer, 30, "TEMP:%2.1f    ", adc_read_mcu_temp_c());
+        canvas_char_write(1, 11, buffer, strlen(buffer),0);
+
+        snprintf(buffer, 30, "ADC1:%i    ", adc1_read_mv(0));
+        canvas_char_write(1, 12, buffer, strlen(buffer),1);
+        
+        //snprintf(buffer, 30, "ADC2:%i    ", adc1_read_mv(1));
+        //canvas_char_write(1, 12, buffer, strlen(buffer),2);
+        
+        snprintf(buffer, 30, "SYNC:%i/%i   ", sync_voltage_black, sync_voltage_low);
+        canvas_char_write(1, 13, buffer, strlen(buffer),3);       
+
+        TRACE_INFO("ADC1: %i ADC2: %i ADC3: %i temp: %2.1f VDDA: %lu \n",
+          adc1_read_mv(0), 
+          adc1_read_raw(1), 
+          adc1_read_raw(2),
+          adc_read_mcu_temp_c(),
+          adc_read_vdda_mv()
           ); // Loop debug printf here
+          
     }
 }
 
 #if defined(BUILD_VARIANT_BLINKY)
 int main (void)
 {
-    HAL_Init();
-    SystemClock_Config();
+    mx_system_init();
     gpio_init();
 
     while (1) {
@@ -107,8 +95,7 @@ int main (void)
 int main (void)
 {
     check_bootloader();
-    HAL_Init();
-    SystemClock_Config();
+    system_init();
 #ifdef USE_SWO
     SWO_Init();
     TRACE_INFO_WP("\n");
@@ -121,12 +108,14 @@ int main (void)
     dma_init();
     led_init();
     adc_init();
-    flash_init();              // before anything reads/writes EEPROM
+    eeprom_init();              // before anything reads/writes EEPROM
     settings_load();
 #if defined(USE_PA)
     vtx_power_levels_init();   // after flash_init(), before rf_pa_init()/first MSP config
 #endif
-
+    led_set(0, RGB_WHITE);    
+    led_set(2, RGB_RED);
+    led_set(1, RGB_GREEN);
     video_overlay_init();
 
 #if defined(USE_GRAPHICS)
@@ -164,6 +153,7 @@ int main (void)
         debug_print_loop();
         logo_timeout_check();
         video_sync_loop();
+        usb_loop();
         msp_menu();
 
 #if defined(USE_VTX) && defined(USE_PA)
@@ -190,7 +180,7 @@ void led_blink(void)
 
     if ((HAL_GetTick() - last_tick) >= LED_BLINK_INTERVAL) {
       led_toggle(LED_STATE);
-
+      led_toggle(2);
       last_tick = HAL_GetTick();
     }
 }
@@ -210,8 +200,8 @@ void logo_timeout_check(void)
     if (!timeout_checked && (HAL_GetTick() - boot_time) >= LOGO_TIMEOUT_MS) {
         show_logo = false;
         // Clear the canvas to remove version string
-        canvas_char_clean();
-        canvas_char_draw_complete();
+        //canvas_char_clean();
+        //canvas_char_draw_complete();
         timeout_checked = true;
     }
 }

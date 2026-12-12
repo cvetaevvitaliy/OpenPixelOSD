@@ -49,9 +49,13 @@ typedef enum {
 } videoMode_t;
 
 typedef struct {
-    uint32_t  compInput;
-    uint32_t  opampInput;
-    uint8_t   gain;
+    COMP_TypeDef* comp;
+    uint32_t      compInput;
+    uint32_t      opampInput;
+    DAC_TypeDef*  dac;
+    uint32_t      dacCH;
+    uint32_t      hrtimTrigger;
+    uint8_t       gain;
 } videoInput_t;
 
 typedef struct {

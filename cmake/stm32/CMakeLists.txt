@@ -11,14 +11,14 @@ target_compile_definitions(stm32cubemx INTERFACE
 )
 
 target_include_directories(stm32cubemx INTERFACE
-    ../../USB_Device/App
-    ../../USB_Device/Target
+    ../../src/stm32g4xx/USB_Device/App
+    ../../src/stm32g4xx/USB_Device/Target
     ../../Drivers/STM32G4xx_HAL_Driver/Inc
     ../../Drivers/STM32G4xx_HAL_Driver/Inc/Legacy
     ../../Middlewares/ST/STM32_USB_Device_Library/Core/Inc
     ../../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
-    ../../Drivers/CMSIS/Device/ST/STM32G4xx/Include
-    ../../Drivers/CMSIS/Include
+    ../../Drivers/Device/STM32G4xx/Include
+    ../../Drivers/CMSIS/Core/Include
 )
 
 target_sources(stm32cubemx INTERFACE
@@ -54,10 +54,10 @@ target_sources(stm32cubemx INTERFACE
     ../../Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ctlreq.c
     ../../Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c
     ../../Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Src/usbd_cdc.c
-	../../USB_Device/App/usb_device.c
-	../../USB_Device/App/usbd_desc.c
-	../../USB_Device/App/usbd_cdc_if.c
-	../../USB_Device/Target/usbd_conf.c
+    ../../src/stm32g4xx/USB_Device/App/usb_device.c
+    ../../src/stm32g4xx/USB_Device/App/usbd_desc.c
+    ../../src/stm32g4xx/USB_Device/App/usbd_cdc_if.c
+    ../../src/stm32g4xx/USB_Device/Target/usbd_conf.c
 )
 
 target_link_directories(stm32cubemx INTERFACE

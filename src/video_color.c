@@ -4,6 +4,7 @@
 #include "video_color.h"
 #include "video_overlay.h"
 #include "main.h"
+#include "led.h"
 
 uint8_t colorMapIdx = 0;
 
@@ -38,29 +39,28 @@ uint8_t palPhase = 0;
 uint16_t colorDelay = 0;
 float phaseOffset = 0;
 
+extern uint8_t activeVideoInput;
+extern const videoInput_t videoInputs[];
 
 void video_color_init(void)
 {
-    TIM3_Init();
-    HRTIM1_Init();
+    TIM_color_init();
 
-    LL_TIM_EnableIT_CC1(TIM3);
-    LL_TIM_EnableIT_UPDATE(TIM3);
-    LL_TIM_EnableCounter(TIM3);
-    LL_TIM_CC_EnableChannel(TIM3, LL_TIM_CHANNEL_CH1);
+    LL_TIM_EnableCounter(TIM_COLOR);
+    LL_TIM_CC_EnableChannel(TIM_COLOR, LL_TIM_CHANNEL_CH1);
 }
 
 void set_color_system(videoMode_t mode)
 {
   if (mode == MODE_NTSC) {
-    LL_HRTIM_TIM_SetPeriod(HRTIM1, LL_HRTIM_TIMER_A, HRTIM_RELOAD_NTSC);
-    LL_HRTIM_TIM_SetPeriod(HRTIM1, LL_HRTIM_TIMER_B, HRTIM_RELOAD_NTSC);
-    LL_HRTIM_TIM_SetPeriod(HRTIM1, LL_HRTIM_TIMER_C, HRTIM_RELOAD_NTSC);
+    LL_HRTIM_TIM_SetPeriod(HRTIM1, HRTIM_TIMER_OUT, HRTIM_RELOAD_NTSC);
+    LL_HRTIM_TIM_SetPeriod(HRTIM1, HRTIM_TIMER_SYNC, HRTIM_RELOAD_NTSC);
+    LL_HRTIM_TIM_SetPeriod(HRTIM1, HRTIM_TIMER_REF, HRTIM_RELOAD_NTSC);
     colorDelay = COLOR_DELAY_NTSC;
   } else {
-    LL_HRTIM_TIM_SetPeriod(HRTIM1, LL_HRTIM_TIMER_A, HRTIM_RELOAD_PAL);
-    LL_HRTIM_TIM_SetPeriod(HRTIM1, LL_HRTIM_TIMER_B, HRTIM_RELOAD_PAL);
-    LL_HRTIM_TIM_SetPeriod(HRTIM1, LL_HRTIM_TIMER_C, HRTIM_RELOAD_PAL);
+    LL_HRTIM_TIM_SetPeriod(HRTIM1, HRTIM_TIMER_OUT, HRTIM_RELOAD_PAL);
+    LL_HRTIM_TIM_SetPeriod(HRTIM1, HRTIM_TIMER_SYNC, HRTIM_RELOAD_PAL);
+    LL_HRTIM_TIM_SetPeriod(HRTIM1, HRTIM_TIMER_REF, HRTIM_RELOAD_PAL);
     colorDelay = COLOR_DELAY_PAL;
   }
 
@@ -100,37 +100,36 @@ void set_color_phase(videoMode_t mode)
 }
 
 
-// Called from COMP2 & TIM3 event (video input)
-EXEC_RAM void TIM3_IRQHandler(void)
+// Called from TIM_COLOR event (video input)
+EXEC_RAM void TIM_COLOR_IRQHandler(void)
 {  
   static uint8_t phase = 0;
-
-  if (LL_TIM_IsActiveFlag_UPDATE(TIM3)) {
+  
+  if (LL_TIM_IsActiveFlag_UPDATE(TIM_COLOR)) {
     palPhase = phase;
-    // Stop synchronizing HRTIM TIMER C with TIMER B
-    LL_HRTIM_TIM_SetResetTrig(HRTIM1, LL_HRTIM_TIMER_C, LL_HRTIM_RESETTRIG_NONE);
-    LL_TIM_ClearFlag_UPDATE(TIM3);
+    // Stop synchronizing HRTIM TIMER REF with HRTIM TIMER SYNC
+    LL_HRTIM_TIM_SetResetTrig(HRTIM1, HRTIM_TIMER_REF, LL_HRTIM_RESETTRIG_NONE);
+    LL_TIM_ClearFlag_UPDATE(TIM_COLOR);
+
   }
 
-  if (LL_TIM_IsActiveFlag_CC1(TIM3)) {
-    if(LL_HRTIM_TIM_GetResetTrig(HRTIM1, LL_HRTIM_TIMER_B) == LL_HRTIM_RESETTRIG_EEV_1) {
-      // Close trigger gate for HRTIM TIMER B colorbust synchronisation
-      LL_HRTIM_TIM_SetResetTrig(HRTIM1, LL_HRTIM_TIMER_B, LL_HRTIM_RESETTRIG_NONE);
+  if (LL_TIM_IsActiveFlag_CC1(TIM_COLOR)) {
+    if(LL_HRTIM_TIM_GetResetTrig(HRTIM1, HRTIM_TIMER_SYNC) == videoInputs[activeVideoInput].hrtimTrigger) {
+      // Close trigger gate for HRTIM TIMER SYNC colorbust synchronisation
+      LL_HRTIM_TIM_SetResetTrig(HRTIM1, HRTIM_TIMER_SYNC, LL_HRTIM_RESETTRIG_NONE);
 
       //Determine PAL phase
-      if(LL_HRTIM_TIM_GetCapture1(HRTIM1, LL_HRTIM_TIMER_B) > (HRTIM_RELOAD_PAL / 2) ) {
+      if(LL_HRTIM_TIM_GetCapture1(HRTIM1, HRTIM_TIMER_SYNC) > (HRTIM_RELOAD_PAL / 2) ) {
         phase = 1 ^ DMA_DOUBLE_BUFFER;
       } else {
         phase = 0 ^ DMA_DOUBLE_BUFFER;
       }
 
-      // Start synchronizing HRTIM TIMER C with TIMER B
-      LL_HRTIM_TIM_SetResetTrig(HRTIM1, LL_HRTIM_TIMER_C, LL_HRTIM_RESETTRIG_OTHER2_CMP2); 
+      // Start synchronizing HRTIM TIMER REF with HRTIM TIMER SYNC
+      LL_HRTIM_TIM_SetResetTrig(HRTIM1, HRTIM_TIMER_REF, HRTIM_RESETTRIG_SYNC); 
     }
-
-    LL_TIM_ClearFlag_CC1(TIM3);
+    LL_TIM_ClearFlag_CC1(TIM_COLOR);
   }
-  
 }
 
 

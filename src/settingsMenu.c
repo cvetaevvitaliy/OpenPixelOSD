@@ -45,7 +45,7 @@ typedef enum {
   MENU_VIDEO_INPUT
 } menuIdx_t;
 
-osdEntry_t osdMenue[] = { 
+const osdEntry_t osdMenue[] = { 
                           #if defined(USE_VTX)
                           {MENU_BAND,         "BAND",        (osdPrintFuncPtr)printMenuValueVtx, (osdKeyFuncPtr)changeChannel},
                           {MENU_CHANNEL,      "CHANNEL",     (osdPrintFuncPtr)printMenuValueVtx, (osdKeyFuncPtr)changeChannel},
