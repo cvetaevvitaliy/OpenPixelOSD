@@ -54,7 +54,9 @@ typedef struct {
     uint32_t      opampInput;
     DAC_TypeDef*  dac;
     uint32_t      dacCH;
+#if defined(USE_COLOR)
     uint32_t      hrtimTrigger;
+#endif
     uint8_t       gain;
 } videoInput_t;
 

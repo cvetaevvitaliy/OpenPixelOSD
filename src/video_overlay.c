@@ -63,7 +63,9 @@ const videoInput_t videoInputs[] =  {
                                         OPAMP_CONST_IO0,
                                         DAC10, 
                                         LL_DAC_CHANNEL_1,
-                                        HRTIM_RSTxR_EXTEVNTB, 
+                                        #if defined(USE_COLOR)
+                                        HRTIM_RSTxR_EXTEVNTB,
+                                        #endif 
                                         VIDEO1_INPUT_GAIN },
                                       #endif
                                       #if(VIDEO2_INPUT_ENABLED == true)
@@ -72,7 +74,9 @@ const videoInput_t videoInputs[] =  {
                                         OPAMP_CONST_IO1,
                                         DAC10, 
                                         LL_DAC_CHANNEL_1,
-                                        HRTIM_RSTxR_EXTEVNTD, 
+                                        #if defined(USE_COLOR)
+                                        HRTIM_RSTxR_EXTEVNTD,
+                                        #endif 
                                         VIDEO2_INPUT_GAIN },
                                       #endif
                                       #if(VIDEO1_INPUT_ENABLED == true)
@@ -81,7 +85,9 @@ const videoInput_t videoInputs[] =  {
                                         OPAMP_CONST_IO2,
                                         DAC8, 
                                         LL_DAC_CHANNEL_1,
-                                        HRTIM_RSTxR_EXTEVNTF, 
+                                        #if defined(USE_COLOR)
+                                        HRTIM_RSTxR_EXTEVNTF,
+                                        #endif 
                                         VIDEO2_INPUT_GAIN },
                                       #endif
                                       };
@@ -91,7 +97,9 @@ const videoInput_t videoInputs[] = { { COMP2,
                                         OPAMP_CONST_IO2,
                                         DAC3, 
                                         LL_DAC_CHANNEL_2,
+                                        #if defined(USE_COLOR)
                                         LL_HRTIM_RESETTRIG_EEV_1,
+                                        #endif
                                         VIDEO1_INPUT_GAIN
                                       },
                                       #if(VIDEO2_INPUT_ENABLED == true)
@@ -100,7 +108,9 @@ const videoInput_t videoInputs[] = { { COMP2,
                                         OPAMP_CONST_IO1,
                                         DAC3, 
                                         LL_DAC_CHANNEL_2,
+                                        #if defined(USE_COLOR)
                                         LL_HRTIM_RESETTRIG_EEV_1,
+                                        #endif
                                         VIDEO2_INPUT_GAIN
                                       }
                                       #endif
@@ -912,31 +922,6 @@ EXEC_RAM void TIM_SYNC_IRQHandler(void)
     }
 }
 
-#if 1
-// Called form TIM17 event (video gen)
-EXEC_RAM void TIM17_IRQHandler(void)
-{
-    static uint32_t ARR_prev = 0;
-    if (LL_TIM_IsActiveFlag_CC1(TIM17)) {
-        LL_TIM_ClearFlag_CC1(TIM17);
-    }
-    if (LL_TIM_IsActiveFlag_TRIG(TIM17)) {
-        LL_TIM_ClearFlag_TRIG(TIM17);
-    }
-    if (LL_TIM_IsActiveFlag_UPDATE(TIM17)) {
-      if((DMA_VIDEO_GEN_DAC->CBR1 & DMA_CBR1_BNDT_Msk) == 4) {
-        ARR_prev += TIM17->ARR;
-      } else {
-        if (video_gen_enabled == true) {
-            pars_video_signal(ARR_prev);
-        }
-        ARR_prev = TIM17->ARR;
-      }
-      LL_TIM_ClearFlag_UPDATE(TIM17);
-    }
-}
-    #else
-
 // Called form TIM17 event (video gen)
 EXEC_RAM void TIM_VIDEO_GEN_IRQHandler(void)
 {
@@ -953,7 +938,7 @@ EXEC_RAM void TIM_VIDEO_GEN_IRQHandler(void)
       LL_TIM_ClearFlag_UPDATE(TIM17);
     }
 }
-#endif
+
 
 void video_sync_loop(void) {
   static uint32_t last_tick = 0;

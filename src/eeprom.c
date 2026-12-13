@@ -18,7 +18,7 @@ uint16_t flash_blocks(void);
 uint8_t flash_push(flashBlock_t* block);
 void flash_init(void);
 
-flashBlock_t eeprom[FLASH_EEPROM_NB_BLOCKS];
+CCMRAM_BSS flashBlock_t eeprom[FLASH_EEPROM_NB_BLOCKS];
 
 
 bool eeprom_read(flashBlock_t* val) {
