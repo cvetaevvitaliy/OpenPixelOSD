@@ -18,7 +18,7 @@ target_include_directories(stm32cubemx2 INTERFACE
     ../../Middlewares/ST/usbx/interfaces/usbx_stm32_device_descriptors
     ../../Middlewares/ST/usbx/interfaces/usbx_stm32_device_controllers
     ../../Drivers/CMSIS/Core/Include
-    ../../Drivers/Device/STM32G5xx/include
+    ../../Drivers/Device/STM32G5xx/Include
     ../../Drivers/STM32G5xx_drivers/hal
     ../../Drivers/STM32G5xx_drivers/ll
 
