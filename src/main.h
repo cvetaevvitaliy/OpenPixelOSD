@@ -42,38 +42,38 @@
 #undef USE_HD
 #define ROW_SIZE                                15
 #define COLUMN_SIZE                             (IS_G5 ? 30 : 32)
-#define OPAMP_DELAY                             13
+#define OPAMP_DELAY                             (IS_G5 ? 34 : 13)
 #define COLOR_DELAY_PAL                         70
 #define COLOR_DELAY_NTSC                        88
 #elif defined(USE_GRAPHICS) && defined(USE_HD)
 #undef USE_HD
 #define ROW_SIZE                                15
 #define COLUMN_SIZE                             45
-#define OPAMP_DELAY                             10
+#define OPAMP_DELAY                             (IS_G5 ? 20 : 10)
 #elif defined(USE_GRAPHICS)
 #define ROW_SIZE                                15
 #define COLUMN_SIZE                             36
-#define OPAMP_DELAY                             13
+#define OPAMP_DELAY                             (IS_G5 ? 30 : 13)
 #elif defined(USE_HD) && defined(USE_COLOR)
 #define ROW_SIZE                                30
-#define COLUMN_SIZE                             40
-#define OPAMP_DELAY                             10
+#define COLUMN_SIZE                             (IS_G5 ? 45 : 40)
+#define OPAMP_DELAY                             (IS_G5 ? 20 : 10)
 #define COLOR_DELAY_PAL                         70
 #define COLOR_DELAY_NTSC                        88
 #elif defined(USE_HD)
 #define ROW_SIZE                                30
 #define COLUMN_SIZE                             45
-#define OPAMP_DELAY                             6
+#define OPAMP_DELAY                             (IS_G5 ? 20 : 6)
 #elif defined(USE_COLOR)
 #define ROW_SIZE                                15
 #define COLUMN_SIZE                             36
-#define OPAMP_DELAY                             12
+#define OPAMP_DELAY                             (IS_G5 ? 25 : 12)
 #define COLOR_DELAY_PAL                         76
 #define COLOR_DELAY_NTSC                        88
 #else
 #define ROW_SIZE                                15
 #define COLUMN_SIZE                             36
-#define OPAMP_DELAY                             16
+#define OPAMP_DELAY                             (IS_G5 ? 30 : 16) 
 #endif
 
 

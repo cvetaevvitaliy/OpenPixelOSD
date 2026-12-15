@@ -153,8 +153,10 @@ __STATIC_INLINE void dma_init(void)
     LL_AHB1_GRP1_EnableClock(LL_AHB1_GRP1_PERIPH_GPDMA2);
 }
 
+extern uint16_t sync_levels[];
+
 __STATIC_INLINE uint8_t DMA_VIDEO_GEN_DAC_halftransfer(void) {
-    return (DMA_VIDEO_GEN_DAC->CBR1 & DMA_CBR1_BNDT_Msk) == 4;
+    return DAC6->DHR12R1 == sync_levels[1];
 }
 
 void check_bootloader(void);
