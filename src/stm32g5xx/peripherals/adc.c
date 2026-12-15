@@ -29,9 +29,6 @@ static const uint32_t g_adc_reg_seq_len[ADC_RANK_TABLE_LEN] = {
 };
 
 static volatile uint16_t g_adc1_dma_buf[ADC1_CH_COUNT];
-#if defined(ADC2_NEEDED)
-static volatile uint16_t g_adc2_dma_buf[ADC2_CH_COUNT];
-#endif
 
 uint16_t adc1_read_raw(adc1_ch_t ch)
 {
@@ -43,127 +40,6 @@ uint16_t adc1_read_mv(adc1_ch_t ch)
 {
     return (uint16_t)DAC12BIT_TO_MV(adc1_read_raw(ch));
 }
-
-#if defined(ADC2_NEEDED)
-uint16_t adc2_read_raw(adc2_ch_t ch)
-{
-    if ((uint32_t)ch >= ADC2_CH_COUNT) return 0;
-    return g_adc2_dma_buf[ch];
-}
-
-uint16_t adc2_read_mv(adc2_ch_t ch)
-{
-    return (uint16_t)DAC12BIT_TO_MV(adc2_read_raw(ch));
-}
-
-/* ADC2, free-running via its own DMA channel, independent of ADC1's
- * sequence below. Registers whichever of RESERVED/NTC/PA_VDET actually
- * claimed ADC2 on this target */
-static void adc2_init(void)
-{
-    LL_ADC_InitTypeDef ADC_InitStruct = {0};
-    LL_ADC_REG_InitTypeDef ADC_REG_InitStruct = {0};
-    LL_ADC_CommonInitTypeDef ADC_CommonInitStruct = {0};
-
-    uint8_t adc2_ch_count = 0;
-#if defined(ADC_RESERVED_INSTANCE) && ADC_RESERVED_INSTANCE == ADC_INSTANCE_2
-    adc2_ch_count++;
-#endif
-#if defined(ADC_NTC_INSTANCE) && ADC_NTC_INSTANCE == ADC_INSTANCE_2
-    adc2_ch_count++;
-#endif
-#if defined(ADC_PA_VDET_INSTANCE) && ADC_PA_VDET_INSTANCE == ADC_INSTANCE_2
-    adc2_ch_count++;
-#endif
-
-    LL_DMA_SetPeriphRequest(DMA1, LL_DMA_CHANNEL_3, LL_DMAMUX_REQ_ADC2);
-    LL_DMA_SetDataTransferDirection(DMA1, LL_DMA_CHANNEL_3, LL_DMA_DIRECTION_PERIPH_TO_MEMORY);
-    LL_DMA_SetChannelPriorityLevel(DMA1, LL_DMA_CHANNEL_3, LL_DMA_PRIORITY_LOW);
-    LL_DMA_SetMode(DMA1, LL_DMA_CHANNEL_3, LL_DMA_MODE_CIRCULAR);
-    LL_DMA_SetPeriphIncMode(DMA1, LL_DMA_CHANNEL_3, LL_DMA_PERIPH_NOINCREMENT);
-    LL_DMA_SetMemoryIncMode(DMA1, LL_DMA_CHANNEL_3, LL_DMA_MEMORY_INCREMENT);
-    LL_DMA_SetPeriphSize(DMA1, LL_DMA_CHANNEL_3, LL_DMA_PDATAALIGN_HALFWORD);
-    LL_DMA_SetMemorySize(DMA1, LL_DMA_CHANNEL_3, LL_DMA_MDATAALIGN_HALFWORD);
-    LL_DMA_SetPeriphAddress(DMA1, LL_DMA_CHANNEL_3, (uint32_t)&ADC2->DR);
-    LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_3, (uint32_t)g_adc2_dma_buf);
-    LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_3, adc2_ch_count);
-
-    ADC_InitStruct.Resolution = LL_ADC_RESOLUTION_12B;
-    ADC_InitStruct.DataAlignment = LL_ADC_DATA_ALIGN_RIGHT;
-    ADC_InitStruct.LowPowerMode = LL_ADC_LP_MODE_NONE;
-    LL_ADC_Init(ADC2, &ADC_InitStruct);
-
-    ADC_REG_InitStruct.TriggerSource = LL_ADC_REG_TRIG_SOFTWARE;
-    ADC_REG_InitStruct.SequencerLength = g_adc_reg_seq_len[adc2_ch_count - 1];
-    ADC_REG_InitStruct.SequencerDiscont = LL_ADC_REG_SEQ_DISCONT_DISABLE;
-    ADC_REG_InitStruct.ContinuousMode = LL_ADC_REG_CONV_CONTINUOUS;
-    ADC_REG_InitStruct.DMATransfer = LL_ADC_REG_DMA_TRANSFER_UNLIMITED;
-    ADC_REG_InitStruct.Overrun = LL_ADC_REG_OVR_DATA_PRESERVED;
-    LL_ADC_REG_Init(ADC2, &ADC_REG_InitStruct);
-    LL_ADC_SetGainCompensation(ADC2, 0);
-    LL_ADC_SetOverSamplingScope(ADC2, LL_ADC_OVS_DISABLE);
-
-    ADC_CommonInitStruct.CommonClock = LL_ADC_CLOCK_SYNC_PCLK_DIV4;
-    ADC_CommonInitStruct.Multimode = LL_ADC_MULTI_INDEPENDENT;
-    LL_ADC_CommonInit(__LL_ADC_COMMON_INSTANCE(ADC2), &ADC_CommonInitStruct);
-
-    LL_ADC_REG_SetSequencerLength(ADC2, g_adc_reg_seq_len[adc2_ch_count - 1]);
-
-    uint8_t adc2_rank_idx = 0;
-
-#if defined(ADC_RESERVED_INSTANCE) && ADC_RESERVED_INSTANCE == ADC_INSTANCE_2
-    LL_ADC_REG_SetSequencerRanks(ADC2, g_adc_reg_rank[adc2_rank_idx], ADC_RESERVED_Channel);
-    LL_ADC_SetChannelSamplingTime(ADC2, ADC_RESERVED_Channel, LL_ADC_SAMPLINGTIME_92CYCLES_5);
-    LL_ADC_SetChannelSingleDiff(ADC2, ADC_RESERVED_Channel, LL_ADC_SINGLE_ENDED);
-    adc2_rank_idx++;
-#endif
-
-#if defined(ADC_NTC_INSTANCE) && ADC_NTC_INSTANCE == ADC_INSTANCE_2
-    LL_ADC_REG_SetSequencerRanks(ADC2, g_adc_reg_rank[adc2_rank_idx], ADC_NTC_Channel);
-    LL_ADC_SetChannelSamplingTime(ADC2, ADC_NTC_Channel, LL_ADC_SAMPLINGTIME_92CYCLES_5);
-    LL_ADC_SetChannelSingleDiff(ADC2, ADC_NTC_Channel, LL_ADC_SINGLE_ENDED);
-    adc2_rank_idx++;
-#endif
-
-#if defined(ADC_PA_VDET_INSTANCE) && ADC_PA_VDET_INSTANCE == ADC_INSTANCE_2
-    LL_ADC_REG_SetSequencerRanks(ADC2, g_adc_reg_rank[adc2_rank_idx], ADC_PA_VDET_Channel);
-    LL_ADC_SetChannelSamplingTime(ADC2, ADC_PA_VDET_Channel, LL_ADC_SAMPLINGTIME_92CYCLES_5);
-    LL_ADC_SetChannelSingleDiff(ADC2, ADC_PA_VDET_Channel, LL_ADC_SINGLE_ENDED);
-    adc2_rank_idx++;
-#endif
-
-    NVIC_SetPriority(DMA1_Channel3_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(), 0, 0));
-    NVIC_EnableIRQ(DMA1_Channel3_IRQn);
-
-    if (LL_ADC_IsEnabled(ADC2)) {
-        LL_ADC_Disable(ADC2);
-        while (LL_ADC_IsEnabled(ADC2)) { /* wait */ }
-    }
-
-    LL_ADC_DisableDeepPowerDown(ADC2); // was missing -- ADC2 defaults to deep-power-down on reset same as ADC1; without clearing it first, EnableInternalRegulator/calibration can appear to complete (ADRDY sets, no hang) while the analog front-end never actually powers up, leaving every conversion reading 0
-    LL_ADC_EnableInternalRegulator(ADC2);
-    for (volatile uint32_t i = 0; i < 2000; ++i) { __NOP(); } // crude ~>20 us
-
-    LL_ADC_StartCalibration(ADC2, LL_ADC_SINGLE_ENDED);
-    while (LL_ADC_IsCalibrationOnGoing(ADC2)) { /* wait */ }
-    for (volatile uint32_t i = 0; i < 2000; ++i) { __NOP(); }
-
-    LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_3);
-
-    LL_ADC_Enable(ADC2);
-    while (!LL_ADC_IsActiveFlag_ADRDY(ADC2)) { /* wait */ }
-
-    LL_ADC_REG_StartConversion(ADC2);
-}
-
-void adc2_vdet_debug_status(bool *adc_enabled, bool *adc_ready, bool *dma_enabled, uint16_t *dma_remaining)
-{
-    *adc_enabled = LL_ADC_IsEnabled(ADC2);
-    *adc_ready = LL_ADC_IsActiveFlag_ADRDY(ADC2);
-    *dma_enabled = LL_DMA_IsEnabledChannel(DMA1, LL_DMA_CHANNEL_3);
-    *dma_remaining = LL_DMA_GetDataLength(DMA1, LL_DMA_CHANNEL_3);
-}
-#endif // ADC2_NEEDED
 
 
 void adc_init(void)
@@ -340,10 +216,6 @@ void adc_init(void)
     LL_ADC_REG_StartConversion(ADC1);
     LL_ADC_INJ_StartConversion(ADC1);
 
-
-#if defined(ADC2_NEEDED)
-    adc2_init();
-#endif
 }
 
 
