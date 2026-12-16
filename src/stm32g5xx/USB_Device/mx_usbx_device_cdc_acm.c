@@ -99,7 +99,7 @@ uint8_t CDC_Transmit_FS(uint8_t *Buf, uint32_t Len)
 }
 
 /**
-  * @brief  Zyklische Polling-Funktion für RX und TX (in main()-while(1) aufrufen)
+  * @brief  Cyclic polling function for RX and TX (to be called within the while(1) loop in main())
   */
 VOID CDC_Process(VOID)
 {
@@ -110,19 +110,19 @@ VOID CDC_Process(VOID)
     return;
   }
 
-  /* 1. RX behandeln */
+  /* 1. RX handler */
   status = ux_device_class_cdc_acm_read_run(cdc_acm,
                                             rx_buffer,
                                             CDC_RX_BUFFER_SIZE,
                                             &rx_actual_length);
-
+  
   if ((status == UX_STATE_NEXT) && (rx_actual_length > 0U))
   {
     uint32_t received_len = (uint32_t)rx_actual_length;
     CDC_Receive_FS(rx_buffer, &received_len);
   }
 
-  /* 2. TX behandeln (nur wenn ein Auftrag über CDC_Send_Data gestartet wurde) */
+  /* 2. TX handler (only if a request has been initiated via CDC_Send_Data) */
   if (tx_busy != 0U)
   {
     status = ux_device_class_cdc_acm_write_run(cdc_acm,
@@ -139,7 +139,7 @@ VOID CDC_Process(VOID)
     }
     else if (status != UX_STATE_WAIT)
     {
-      /* Fehler oder Abbruch (z. B. Kabel getrennt) */
+      /* Error or termination (e.g., cable disconnected) */
       tx_busy = 0U;
       tx_ptr = NULL;
     }
@@ -162,7 +162,7 @@ uint8_t CDC_Is_Connected(VOID)
 }
 
 /**
-  * @brief  Weak-Callbacks (kannst du direkt in deiner main.c oder User-Datei definieren)
+  * @brief  Weak-Callbacks
   */
 __WEAK int8_t CDC_Receive_FS(uint8_t *Buf, uint32_t *Len)
 {

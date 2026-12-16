@@ -28,7 +28,7 @@ extern "C" {
 #include "stm32_hal.h"
 /* Exported types ------------------------------------------------------------*/
 /* Exported constants --------------------------------------------------------*/
-#define APP_DEFAULT_STACK_SIZE              (2048)
+#define APP_DEFAULT_STACK_SIZE              (1024 * 3)
 
 /* Exported macro ------------------------------------------------------------*/
 /* Exported functions prototypes ---------------------------------------------*/

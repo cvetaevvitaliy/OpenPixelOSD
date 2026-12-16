@@ -157,11 +157,11 @@ extern  ALIGN_TYPE  _ux_utility_time_elapsed(ALIGN_TYPE, ALIGN_TYPE);
 #endif
 
 #ifndef UX_MAX_CLASS_DRIVER
-#define UX_MAX_CLASS_DRIVER                                 2
+#define UX_MAX_CLASS_DRIVER                                 1
 #endif
 
 #ifndef UX_MAX_SLAVE_CLASS_DRIVER
-#define UX_MAX_SLAVE_CLASS_DRIVER                           2
+#define UX_MAX_SLAVE_CLASS_DRIVER                           1
 #endif
 
 #ifndef UX_MAX_HCD
@@ -201,12 +201,12 @@ extern  ALIGN_TYPE  _ux_utility_time_elapsed(ALIGN_TYPE, ALIGN_TYPE);
 #endif
 
 #ifndef UX_SLAVE_REQUEST_CONTROL_MAX_LENGTH
-#define UX_SLAVE_REQUEST_CONTROL_MAX_LENGTH                 256
+#define UX_SLAVE_REQUEST_CONTROL_MAX_LENGTH                 128
 #endif
 
 
 #ifndef UX_SLAVE_REQUEST_DATA_MAX_LENGTH
-#define UX_SLAVE_REQUEST_DATA_MAX_LENGTH                    2048
+#define UX_SLAVE_REQUEST_DATA_MAX_LENGTH                    512
 #endif
 
 #ifndef UX_USE_IO_INSTRUCTIONS
