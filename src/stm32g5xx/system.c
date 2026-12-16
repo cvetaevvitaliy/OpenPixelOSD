@@ -23,6 +23,7 @@
 #include "system.h"
 #include "mx_usbx_app.h"
 #include "ux_dcd_stm32.h"
+#include "msp.h"
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
@@ -212,36 +213,45 @@ void NMI_Handler(void)
  }
 }
 
-void check_bootloader(void) 
+#define BOOTLOADER_ADDR  0x0BFA2C00UL
+typedef void (*funcPtr)(void);
+
+void check_bootloader(void)
 {
-  //todo
-#if 0
-  LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_PWR);
-  LL_PWR_EnableBkUpAccess();
+    LL_APB3_GRP1_EnableClock(LL_APB3_GRP1_PERIPH_RTCAPB);
+    LL_PWR_DisableRTCDomainWriteProtection();
 
-  if(LL_RTC_BKP_GetRegister(RTC, LL_RTC_BKP_DR1) == MSP_REBOOT_BOOTLOADER_ROM) {
-    LL_RTC_BKP_SetRegister(RTC, LL_RTC_BKP_DR1, MSP_REBOOT_FIRMWARE);
-    __disable_irq();
+    if (LL_TAMP_BKP_GetRegister(LL_TAMP_BKP_DR1) == MSP_REBOOT_BOOTLOADER_ROM)
+    {
+        LL_TAMP_BKP_SetRegister(LL_TAMP_BKP_DR1, MSP_REBOOT_FIRMWARE);
 
-    // 2. SysTick stoppen
-    SysTick->CTRL = 0;
-    SysTick->LOAD = 0;
-    SysTick->VAL  = 0;
+        __disable_irq();
+        SysTick->CTRL = 0U;
+        SysTick->LOAD = 0U;
+        SysTick->VAL  = 0U;
 
-    LL_RCC_DeInit();
-    LL_PWR_DisableBkUpAccess();
-    LL_SYSCFG_SetRemapMemory(LL_SYSCFG_REMAP_SYSTEMFLASH);
+        LL_PWR_EnableRTCDomainWriteProtection();
 
+        if ((ICACHE->CR & ICACHE_CR_EN) != 0U)
+        {
+            ICACHE->CR &= ~ICACHE_CR_EN;
+        }
 
-    SCB->VTOR = BOOTLOADER_ADDR;
+        SCB->VTOR = BOOTLOADER_ADDR;
 
-    uint32_t bootloaderStack = *(uint32_t *)(BOOTLOADER_ADDR);
-    __set_MSP(bootloaderStack);
+        uint32_t bootloaderStack = *(__IO uint32_t *)(BOOTLOADER_ADDR);
+        __set_MSP(bootloaderStack);
 
-    uint32_t bootloaderEntryAddr = *(uint32_t *)(BOOTLOADER_ADDR + 4);
-    funcPtr bootloaderEntry = (funcPtr)bootloaderEntryAddr;
+        uint32_t bootloaderEntryAddr = *(__IO uint32_t *)(BOOTLOADER_ADDR + 4U);
+        funcPtr bootloaderEntry = (funcPtr)bootloaderEntryAddr;
 
-    bootloaderEntry();
-  }
-#endif
+        __DSB();
+        __ISB();
+
+        bootloaderEntry();
+    }
+    else
+    {
+        LL_PWR_EnableRTCDomainWriteProtection();
+    }
 }

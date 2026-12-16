@@ -13,6 +13,24 @@
 #include "video_overlay.h"
 #include "settings.h"
 
+
+uint16_t debug0;
+uint16_t debug1;
+uint16_t debug2;
+uint16_t debug3;
+
+extern uint16_t triggerLine;
+extern videoMode_t videoMode;
+
+#ifdef USE_COLOR
+extern uint32_t phase_val[2][10];
+extern float phaseOffset;
+void set_color_phase(videoMode_t mode);
+extern uint16_t colorDelay;
+#endif
+
+
+
 fc_t fc;
 uint8_t boxIdIdx[3] = {0};
 
@@ -44,7 +62,9 @@ void msp_reboot(uint8_t rebootMode)
         return;
 
 #if IS_G5
+    LL_PWR_DisableRTCDomainWriteProtection();
     LL_TAMP_BKP_SetRegister(LL_TAMP_BKP_DR1, rebootMode);
+    LL_TAMP_BKP_GetRegister(LL_TAMP_BKP_DR1);
 #else
     LL_RTC_BKP_SetRegister(RTC, LL_RTC_BKP_DR1, rebootMode);
 #endif
@@ -120,6 +140,47 @@ bool msp_fc_handle_msp(uint8_t owner, uint16_t msp_cmd, uint16_t data_size, cons
     case MSP_REBOOT:
         if(data_size > 0) {
           msp_reboot(payload[0]);
+        }
+        break;
+
+    case MSP_DEBUG:
+        debug0 = payload[0] + (uint16_t)(payload[1]<<8);
+        debug1 = (uint16_t)payload[2];
+        debug2 = payload[4] + (uint16_t)(payload[5]<<8);
+        debug3 = payload[6] + (uint16_t)(payload[7]<<8);
+        TRACE_INFO("target_debug %04x %04x %04x %04x\n", debug0, debug1, debug2, debug3);
+        switch (debug1) {
+        case 0:
+#if defined(USE_VTX)
+            rf_pa_set_vref_mv(debug0);
+#endif
+            break;
+        case 1:
+            
+            break;
+        case 2:
+          #if defined(USE_COLOR)
+            colorDelay = debug0;
+            LL_TIM_OC_SetCompareCH1(TIM1, TIM1_AUTORELOAD - (debug0 % TIM1_AUTORELOAD));
+          #endif
+            break;
+        case 3:
+            LL_TIM_OC_SetCompareValue(TIM1, LL_TIM_OC_COMPARE_UNIT_2, debug0);
+            break;
+        case 4:
+            triggerLine = debug0;
+            break;
+        case 5:
+        case 6:
+
+            break;
+        case 7:
+        case 8:
+        case 9:
+
+            break;
+        default:
+            break;
         }
         break;
     default:
