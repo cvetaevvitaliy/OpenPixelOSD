@@ -103,7 +103,7 @@ void RGB_led_send(void) {
 
   LL_DMA_DisableChannel(DMA_RGBLED);
   LL_DMA_SetSrcAddress(DMA_RGBLED, (uint32_t)&rgb_buffer[0]);
-  LL_DMA_SetDestAddress(DMA_RGBLED, (uint32_t)&RGBLED_TIM_CCR1);
+  LL_DMA_SetDestAddress(DMA_RGBLED, (uint32_t)&RGBLED_TIM_CCR);
   LL_DMA_SetBlkDataLength(DMA_RGBLED, idx);
   LL_DMA_EnableChannel(DMA_RGBLED);
 

@@ -97,7 +97,7 @@
 
 #define DMA_RGBLED                      DMA2, LL_DMA_CHANNEL_5
 
-#define RGBLED_TIM_CCR1                 TIM8->CCR1
+#define RGBLED_TIM_CCR                  TIM8->CCR1
 
 __STATIC_INLINE void LL_DMA_SetSrcAddress(DMA_TypeDef *DMAx, uint32_t Channel, uint32_t MemoryAddress) {
   LL_DMA_SetMemoryAddress(DMAx,  Channel, MemoryAddress);

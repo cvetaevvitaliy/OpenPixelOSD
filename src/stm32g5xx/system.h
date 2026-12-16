@@ -141,7 +141,7 @@ GPDMA2_CH7
 
 #define DMA_RGBLED                      GPDMA2_CH5
 
-#define RGBLED_TIM_CCR1                 TIM8->CCR1
+#define RGBLED_TIM_CCR                  TIM8->CCR3
 
 #define EXEC_RAM __attribute__(( optimize("Ofast")))
 #define CCMRAM_DATA 
