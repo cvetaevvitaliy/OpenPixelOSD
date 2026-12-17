@@ -37,26 +37,18 @@
 void led_blink(void);
 void logo_timeout_check(void);
 
-//extern volatile uint16_t sync_voltage;
-//extern uint16_t sync_voltage_low;
-//#if defined(USE_VTX)
-//extern double rf_detector;
-//#endif
-
-
-
 extern uint16_t sync_voltage_black;
 extern uint16_t sync_voltage_low;
 
 void debug_print_loop(void)
 {
     static uint32_t last_tick = 0;
-    char buffer[31];
+    //char buffer[31];
 
     if ((HAL_GetTick() - last_tick) >= DEBUG_LOOP_INTERVAL) {
         last_tick = HAL_GetTick();
 
-        snprintf(buffer, 30, "TEMP:%2.1f    ", adc_read_mcu_temp_c());
+        /*snprintf(buffer, 30, "TEMP:%2.1f    ", adc_read_mcu_temp_c());
         canvas_char_write(1, 11, buffer, strlen(buffer),0);
 
         snprintf(buffer, 30, "ADC1:%i    ", adc1_read_mv(0));
@@ -66,15 +58,15 @@ void debug_print_loop(void)
         //canvas_char_write(1, 12, buffer, strlen(buffer),2);
         
         snprintf(buffer, 30, "SYNC:%i/%i   ", sync_voltage_black, sync_voltage_low);
-        canvas_char_write(1, 13, buffer, strlen(buffer),3);       
+        canvas_char_write(1, 13, buffer, strlen(buffer),3); */      
 
-        TRACE_INFO("ADC1: %i ADC2: %i ADC3: %i temp: %2.1f VDDA: %lu \n",
+        /*TRACE_INFO("ADC1: %i ADC2: %i ADC3: %i temp: %2.1f VDDA: %lu \n",
           adc1_read_mv(0), 
           adc1_read_raw(1), 
           adc1_read_raw(2),
           adc_read_mcu_temp_c(),
           adc_read_vdda_mv()
-          ); // Loop debug printf here
+          ); // Loop debug printf here*/
           
     }
 }
@@ -99,7 +91,7 @@ int main (void)
 #ifdef USE_SWO
     SWO_Init();
     TRACE_INFO_WP("\n");
-    TRACE_INFO("OpenPixelOSD\n");
+    TRACE_INFO("OpenPixelOSD \n");
     TRACE_INFO("Compiled: %s %s --\n", __DATE__, __TIME__);
 #endif
     gpio_init();
@@ -113,7 +105,7 @@ int main (void)
 #if defined(USE_PA)
     vtx_power_levels_init();   // after flash_init(), before rf_pa_init()/first MSP config
 #endif
-    led_set(0, RGB_WHITE);    
+
     led_set(2, RGB_RED);
     led_set(1, RGB_GREEN);
     video_overlay_init();
@@ -200,8 +192,8 @@ void logo_timeout_check(void)
     if (!timeout_checked && (HAL_GetTick() - boot_time) >= LOGO_TIMEOUT_MS) {
         show_logo = false;
         // Clear the canvas to remove version string
-        //canvas_char_clean();
-        //canvas_char_draw_complete();
+        canvas_char_clean();
+        canvas_char_draw_complete();
         timeout_checked = true;
     }
 }

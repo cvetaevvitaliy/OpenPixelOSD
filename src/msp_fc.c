@@ -151,33 +151,21 @@ bool msp_fc_handle_msp(uint8_t owner, uint16_t msp_cmd, uint16_t data_size, cons
         TRACE_INFO("target_debug %04x %04x %04x %04x\n", debug0, debug1, debug2, debug3);
         switch (debug1) {
         case 0:
-#if defined(USE_VTX)
-            rf_pa_set_vref_mv(debug0);
-#endif
             break;
         case 1:
-            
             break;
         case 2:
-          #if defined(USE_COLOR)
-            colorDelay = debug0;
-            LL_TIM_OC_SetCompareCH1(TIM1, TIM1_AUTORELOAD - (debug0 % TIM1_AUTORELOAD));
-          #endif
             break;
         case 3:
-            LL_TIM_OC_SetCompareValue(TIM1, LL_TIM_OC_COMPARE_UNIT_2, debug0);
             break;
         case 4:
-            triggerLine = debug0;
             break;
         case 5:
         case 6:
-
             break;
         case 7:
         case 8:
         case 9:
-
             break;
         default:
             break;

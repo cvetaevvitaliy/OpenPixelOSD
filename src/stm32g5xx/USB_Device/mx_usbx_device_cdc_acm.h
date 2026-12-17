@@ -42,7 +42,6 @@ typedef enum
 VOID usbd_cdc_acm_activate(VOID *cdc_acm_instance);
 VOID usbd_cdc_acm_deactivate(VOID *cdc_acm_instance);
 VOID usbd_cdc_acm_ParameterChange(VOID *cdc_acm_instance);
-/* Haupt-Polling-Funktion für die main()-Schleife */
 VOID CDC_Process(VOID);
 
 uint8_t CDC_Transmit_FS(uint8_t *Buf, uint32_t Len);

@@ -6,13 +6,9 @@
 #include <stdbool.h>
 #include <string.h>
 #include "eeprom.h"
-//#include "stm32g5xx_ll_flash.h"
-//#include "stm32g5xx_ll_cortex.h"
 #include "system.h"
 
-/* Konfiguration für Bank 2, letzte 4 Sektoren (Sektor 28..31) */
-#define EDATA_BANK2_START_OFFSET   4U           /* Bereich 0..7 laut LL_FLASH_OB_SetEDATAAreaStartPage */
-
+#define EDATA_BANK2_START_OFFSET   4U
 
 extern uint8_t __eeprom_start[];
 extern uint8_t __eeprom_size[];
@@ -44,7 +40,6 @@ flashBlock_t* flashBlock;
 extern flashBlock_t eeprom[];
 
 
-
 hal_status_t flash_EDATA_HAL_Write64(uint32_t target_addr, uint32_t* data)
 {
     if (EDATA_BANK2_START_ADDR == 0U)
@@ -52,11 +47,6 @@ hal_status_t flash_EDATA_HAL_Write64(uint32_t target_addr, uint32_t* data)
         return HAL_ERROR;
     }
 
-    //uint32_t data_words[2];
-    //data_words[0] = (uint32_t)(data64 & 0xFFFFFFFFULL);
-    //data_words[1] = (uint32_t)((data64 >> 32U) & 0xFFFFFFFFULL);
-
-    /* 32-Bit Word-Modus setzen (laut HAL_FLASH_EDATA_ProgramByAddr erlaubt) */
     if (HAL_FLASH_SetProgrammingMode(&hflash, HAL_FLASH_PROGRAM_WORD) != HAL_OK)
     {
         return HAL_ERROR;
@@ -194,6 +184,10 @@ uint8_t flash_push(flashBlock_t* block) {
   return 1;
 }
 
+hal_flash_handle_t* flash_handle() {
+  return &hflash;
+}
+
 void flash_init(void) {
 
   //TRACE_DEBUG("FLASH_EEPROM_ADDRESS %08lx\n", FLASH_EEPROM_ADDRESS);
@@ -202,38 +196,38 @@ void flash_init(void) {
   //TRACE_DEBUG("FLASH_EEPROM_NB_PAGES %i\n", FLASH_EEPROM_NB_PAGES);
   //TRACE_DEBUG("FLASH_BLOCKS_PER_PAGE %i\n", FLASH_BLOCKS_PER_PAGE);
 
-    if (HAL_FLASH_Init(&hflash, HAL_FLASH) != HAL_OK)
-    {
-      TRACE_DEBUG("HAL_FLASH_Init fail \n");  
-      return;
-    }
+  if (HAL_FLASH_Init(&hflash, HAL_FLASH) != HAL_OK)
+  {
+    TRACE_DEBUG("HAL_FLASH_Init fail \n");  
+    return;
+  }
 
-    hal_flash_itf_ob_edata_area_status_t status = HAL_FLASH_ITF_OB_IsEnabledEDATAArea(HAL_FLASH, HAL_FLASH_BANK_2);
-    uint32_t current_start_page = HAL_FLASH_ITF_OB_GetEDATAPageArea(HAL_FLASH, HAL_FLASH_BANK_2);
+  hal_flash_itf_ob_edata_area_status_t status = HAL_FLASH_ITF_OB_IsEnabledEDATAArea(HAL_FLASH, HAL_FLASH_BANK_2);
+  uint32_t current_start_page = HAL_FLASH_ITF_OB_GetEDATAPageArea(HAL_FLASH, HAL_FLASH_BANK_2);
 
-    if ((status != HAL_FLASH_ITF_OB_EDATA_AREA_ENABLED) || (current_start_page != EDATA_BANK2_START_PAGE))
-    {
-        HAL_FLASH_ITF_Unlock(HAL_FLASH);
-        HAL_FLASH_ITF_OB_Unlock(HAL_FLASH);
+  if ((status != HAL_FLASH_ITF_OB_EDATA_AREA_ENABLED) || (current_start_page != EDATA_BANK2_START_PAGE))
+  {
+      HAL_FLASH_ITF_Unlock(HAL_FLASH);
+      HAL_FLASH_ITF_OB_Unlock(HAL_FLASH);
 
-        HAL_FLASH_ITF_OB_EnableEDATAArea(HAL_FLASH, HAL_FLASH_BANK_2);
-        HAL_FLASH_ITF_OB_SetEDATAPageArea(HAL_FLASH, HAL_FLASH_BANK_2, EDATA_BANK2_START_PAGE);
+      HAL_FLASH_ITF_OB_EnableEDATAArea(HAL_FLASH, HAL_FLASH_BANK_2);
+      HAL_FLASH_ITF_OB_SetEDATAPageArea(HAL_FLASH, HAL_FLASH_BANK_2, EDATA_BANK2_START_PAGE);
 
-        if (HAL_FLASH_ITF_OB_Program(HAL_FLASH) != HAL_OK)
-        {
-            HAL_FLASH_ITF_OB_Lock(HAL_FLASH);
-            HAL_FLASH_ITF_Lock(HAL_FLASH);
-            TRACE_DEBUG("HAL_FLASH_ITF_OB_Program fail \n"); 
-            return;
-        }
+      if (HAL_FLASH_ITF_OB_Program(HAL_FLASH) != HAL_OK)
+      {
+          HAL_FLASH_ITF_OB_Lock(HAL_FLASH);
+          HAL_FLASH_ITF_Lock(HAL_FLASH);
+          TRACE_DEBUG("HAL_FLASH_ITF_OB_Program fail \n"); 
+          return;
+      }
 
-        HAL_FLASH_ITF_OB_Lock(HAL_FLASH);
-        HAL_FLASH_ITF_Lock(HAL_FLASH);
+      HAL_FLASH_ITF_OB_Lock(HAL_FLASH);
+      HAL_FLASH_ITF_Lock(HAL_FLASH);
 
-        NVIC_SystemReset();
-    }
+      NVIC_SystemReset();
+  }
 
-    flashBlock = (flashBlock_t*)EDATA_BANK2_START_ADDR;
+  flashBlock = (flashBlock_t*)EDATA_BANK2_START_ADDR;
 
   if (*(uint32_t*)EDATA_BANK2_START_ADDR != FLASH_INIT_DOUBLEWORD) {
     flash_erase();
