@@ -54,7 +54,23 @@ system_status_t mx_rcc_init(void)
   {
     return SYSTEM_POWER_ERROR;
   }
+#if defined(BUILD_VARIANT_NO_OSC)
+  if (HAL_RCC_HSI_Enable(HAL_RCC_HSI_DIV1) != HAL_OK)
+  {
+    return SYSTEM_CLOCK_ERROR;
+  }
 
+  hal_rcc_pll_config_t config_pll1;
+  config_pll1.pll_source      = HAL_RCC_PLL_SRC_HSI;
+  config_pll1.pll_m           = 8U;
+  config_pll1.pll_n           = 70U;
+  config_pll1.pll_p           = 2U;
+  config_pll1.pll_q           = 1U;
+  config_pll1.pll_r           = 1U;
+  config_pll1.pll_fracn       = 0;
+  config_pll1.pll_input_range = HAL_RCC_PLL_INPUT_RANGE_8_16;
+  config_pll1.pll_vco_range   = HAL_RCC_PLL_VCO_RANGE_128_560;
+#else
   if (HAL_RCC_HSE_Enable(HAL_RCC_HSE_ON) != HAL_OK)
   {
     return SYSTEM_CLOCK_ERROR;
@@ -70,6 +86,7 @@ system_status_t mx_rcc_init(void)
   config_pll1.pll_fracn       = 0;
   config_pll1.pll_input_range = HAL_RCC_PLL_INPUT_RANGE_8_16;
   config_pll1.pll_vco_range   = HAL_RCC_PLL_VCO_RANGE_128_560;
+#endif
   if (HAL_RCC_PLL1_SetConfig(&config_pll1) != HAL_OK)
   {
     return SYSTEM_CLOCK_ERROR;
