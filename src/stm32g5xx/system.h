@@ -71,7 +71,7 @@
 #define HRTIM_TIMER_REF                 LL_HRTIM_TIMC
 
 #define HRTIM_RESETTRIG_SYNC            LL_HRTIM_RESETTRIG_TIMC_TBCMP2
-#define HRTIM_MOD_OUTPUT                LL_HRTIM_OUTPUT_CHA1
+#define HRTIM_MOD_OUTPUT                LL_HRTIM_OUTPUT_CHB1
 
 #define ADC_READ_INJ()                  LL_ADC_INJ_ReadConversionDataRank(ADC1,LL_ADC_INJ_RANK_1)
 
@@ -103,32 +103,10 @@
 #define OPAMP_CONST_IO2                 (((VIDEO_TOTAL_GAIN / VIDEO3_INPUT_GAIN) == 1 ? OPAMP_CONST_FOLLOWER : OPAMP_CONST_PGA)  | LL_OPAMP_INPUT_NONINVERT_IO2)
 #define OPAMP_CONST_DAC                 (OPAMP_CONST_FOLLOWER | LL_OPAMP_INPUT_NONINVERT_IO3)
 
-/*DMA allocation
-
-GPDMA1_CH0
-GPDMA1_CH1    OSD generator OPAMP1 control/status register
-GPDMA1_CH2
-GPDMA1_CH3    ADC2 g_adc2_dma_buf
-GPDMA1_CH4    ADC1 g_adc1_dma_buf
-GPDMA1_CH5    Video generator DAC3 data holding register
-GPDMA1_CH6    Video generator TIM17 sync pulse timing
-GPDMA1_CH7    HRTIM1 color carrier generator
-
-GPDMA2_CH0
-GPDMA2_CH1    OSD generator DAC3 data holding register
-GPDMA2_CH2    USART1 TX
-GPDMA2_CH3    USART1 RX
-GPDMA2_CH4    USART3 TX
-GPDMA2_CH5    TIM8 RGBLED
-GPDMA2_CH6    USART3 RX
-GPDMA2_CH7
-*/
-
 #define DMA_OSD_OPAMP                   GPDMA1_CH1
 #define DMA_OSD_COLOR                   GPDMA1_CH7
 #define DMA_OSD_DAC                     GPDMA2_CH1
 
-#define DMA_ADC2                        DMA1, LL_DMA_CHANNEL_3
 #define DMA_ADC1                        GPDMA1_CH4
 
 #define DMA_VIDEO_GEN_DAC               GPDMA1_CH5

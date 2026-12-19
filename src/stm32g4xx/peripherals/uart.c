@@ -214,7 +214,7 @@ void USART1_IRQHandler(void)
 
     if (LL_USART_IsActiveFlag_NE(USART1)) {
         LL_USART_ClearFlag_NE(USART1);
-        //TRACE_ERROR("Noise Error\n");
+        TRACE_ERROR("Noise Error\n");
     }
 
     if (LL_USART_IsActiveFlag_PE(USART1)) {

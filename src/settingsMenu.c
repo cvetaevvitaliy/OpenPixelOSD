@@ -22,6 +22,7 @@
 uint8_t tempChannel;
 uint8_t tempBand;
 uint8_t tempVideoInput;
+extern const uint8_t video_input_count;
 
 void printMenuValueVtx(uint8_t x, uint8_t y, uint8_t idx);
 void printMenuValue(uint8_t x, uint8_t y, uint8_t idx);
@@ -54,7 +55,7 @@ const osdEntry_t osdMenue[] = {
                           {MENU_PIT_MODE,     "PIT MODE",    (osdPrintFuncPtr)printMenuValueVtx, (osdKeyFuncPtr)changePit},
                           #endif
                           {MENU_DISPLAYPORT,  "DISPLAYPORT", (osdPrintFuncPtr)printMenuValue,    (osdKeyFuncPtr)changeDisplayport},
-                          #if (VIDEO1_INPUT_ENABLED == true && VIDEO2_INPUT_ENABLED == true)
+                          #if (VIDEO1_INPUT_ENABLED + VIDEO2_INPUT_ENABLED + VIDEO3_INPUT_ENABLED > 1)
                           {MENU_VIDEO_INPUT,  "VIDEO INPUT", (osdPrintFuncPtr)printMenuValue,    (osdKeyFuncPtr)changeVideoIn},
                           #endif
                           {MENU_EXIT,         "EXIT",        NULL,                               (osdKeyFuncPtr)exitVtxMenu},
@@ -147,10 +148,12 @@ void printMenuValue(uint8_t x, uint8_t y, uint8_t idx) {
         sprintf(buffer, "OFF");
       break;
     case MENU_VIDEO_INPUT:
-      if (tempVideoInput == 0)
+      if (tempVideoInput == 1)
         sprintf(buffer, "INPUT 1 ");
-      else if (tempVideoInput == 1)
+      else if (tempVideoInput == 2)
         sprintf(buffer, "INPUT 2 ");
+      else if (tempVideoInput == 3)
+        sprintf(buffer, "INPUT 3 ");
       else
         sprintf(buffer, "CAM CTRL");
       break;
@@ -167,21 +170,29 @@ void changeDisplayport(ButtonEvent_e __attribute__((unused)) btn, uint8_t __attr
 
 void changeVideoIn(ButtonEvent_e __attribute__((unused)) btn, uint8_t __attribute__((unused)) idx) {
   if (btn == BTN_RIGHT)
-    tempVideoInput = (tempVideoInput + 1) % 3;
+    tempVideoInput = (tempVideoInput + 1) % (video_input_count + 1);
   else
-    tempVideoInput = (3 + tempVideoInput -1) % 3;
+    tempVideoInput = (3 + tempVideoInput -1) % (video_input_count + 1);
   
-  if(tempVideoInput == 0) {
+  if(tempVideoInput == 1) {
     set_video_input(0);
-    settings.activeVideoInput = 0;
-    settings.camswitchEnabled = false;
-  } if(tempVideoInput == 1) {
-    set_video_input(1);
-    settings.activeVideoInput = 1;
+    settings.activeVideoInput0 = 0;
+    settings.activeVideoInput1 = 0;
     settings.camswitchEnabled = false;
   } if(tempVideoInput == 2) {
+    set_video_input(1);
+    settings.activeVideoInput0 = 1;
+    settings.activeVideoInput1 = 0;
+    settings.camswitchEnabled = false;
+  } if(tempVideoInput == 3) {
+    set_video_input(2);
+    settings.activeVideoInput0 = 0;
+    settings.activeVideoInput1 = 1;
+    settings.camswitchEnabled = false;
+  } if(tempVideoInput == 0) {
     set_video_input(fc.status.cameraControl1);
-    settings.activeVideoInput = 0;
+    settings.activeVideoInput0 = 0;
+    settings.activeVideoInput1 = 0;
     settings.camswitchEnabled = true;
   }
 }
@@ -226,9 +237,9 @@ void msp_menu(void) {
     show_logo = false;
 
     if (settings.camswitchEnabled)
-      tempVideoInput = 2;
+      tempVideoInput = 0;
     else
-      tempVideoInput = settings.activeVideoInput;
+      tempVideoInput = settings.activeVideoInput0 + (settings.activeVideoInput1 << 1);
 
     TRACE_INFO("osdState = OSD_VTX %i\n", osdState);
 

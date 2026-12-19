@@ -14,6 +14,7 @@
 #include "led.h"
 #include "video_color.h"
 #include "video_overlay.h"
+#include "msp_fc.h"
 
 #if !defined(USE_GRAPHICS)
 #include "fonts/font_betaflight.h"
@@ -23,7 +24,7 @@
 #define TIM_SYNC_TICK_MS    (1e6f / (SYSCLCKMHZ * 1000000UL))
 
 #define OFFSET_SYNC         300
-#define OFFSET_COLOR_LUM    50
+#define OFFSET_COLOR_LUM    100
 
 #define DAC_BLACK           DAC12BIT_FROM_MV(550)
 
@@ -79,7 +80,7 @@ const videoInput_t videoInputs[] =  {
                                         #endif 
                                         VIDEO2_INPUT_GAIN },
                                       #endif
-                                      #if(VIDEO1_INPUT_ENABLED == true)
+                                      #if(VIDEO3_INPUT_ENABLED == true)
                                       { COMP1, 
                                         LL_COMP_INPUT_PLUS_IO1, 
                                         OPAMP_CONST_IO2,
@@ -88,7 +89,7 @@ const videoInput_t videoInputs[] =  {
                                         #if defined(USE_COLOR)
                                         HRTIM_RSTxR_EXTEVNTF,
                                         #endif 
-                                        VIDEO2_INPUT_GAIN },
+                                        VIDEO3_INPUT_GAIN },
                                       #endif
                                       };
 #else
@@ -218,11 +219,10 @@ static void show_version(void)
 
     sprintf(str, "MCU: %s", MCU_TYPE);
     uint8_t col = (COLUMN_SIZE - strlen(str)) / 2;
-    canvas_char_write(col, ROW_SIZE - 5, str, strlen(str), 1);
+    canvas_char_write(col, ROW_SIZE - 4, str, strlen(str), 0);
     sprintf(str, "FW: %s", FW_VERSION);
-    canvas_char_write(col, ROW_SIZE - 7, str, strlen(str), 2);
+    canvas_char_write(col, ROW_SIZE - 5, str, strlen(str), 0);
     canvas_char_draw_complete();
-
 }
 
 void video_overlay_init(void)
@@ -246,7 +246,7 @@ void video_overlay_init(void)
     show_version();
     video_gen_enabled = true;
     video_gen_stop();
-    set_video_input(settings.activeVideoInput);
+    set_video_input(settings.activeVideoInput0 + (settings.activeVideoInput1 << 1));
 
     LL_DAC_ConvertData12RightAligned( videoInputs[activeVideoInput].dac, 
                                       videoInputs[activeVideoInput].dacCH, 
@@ -294,7 +294,7 @@ EXEC_RAM void render_video_line(uint16_t line)
     phase = &phase_val[palPhase][0];
     phase_buff[buf_idx][0] = phase[2];
     #endif
-    
+
     if ((line < minRenderLine) || line >= minRenderLine + VIDEO_HEIGHT) {
       for (uint16_t i = 0; i < LINE_BUF_SZ; i++ ) {
         dac_buff[buf_idx][i] = luminance[1];
@@ -729,9 +729,7 @@ EXEC_RAM static inline void pars_video_signal(uint32_t tim_tick)
             LL_HRTIM_TIM_SetResetTrig(HRTIM1, HRTIM_TIMER_SYNC, videoInputs[activeVideoInput].hrtimTrigger);
             #endif
           }
-          //led_set(TP1,1);
           push_line_to_dma(video_line, frame);
-          //led_set(TP1,0);
         } else if (video_line == maxRenderLine + 1) {
           RGB_led_send();
         }
@@ -811,7 +809,7 @@ EXEC_RAM static inline void check_resync(uint32_t tim_tick)
     CCMRAM_BSS static uint8_t vsync = 0;
 
     register float time_ns = (float)tim_tick * TIM_SYNC_TICK_MS;
-    if (time_ns > 29.0f && time_ns < 35.0f) {
+    if (time_ns > 29.0f && time_ns < 33.5f) {
         vsync++;
     } else if (time_ns > 56.0f && time_ns < 58.0f) {
         if (vsync >= 4) {
@@ -949,6 +947,7 @@ void video_sync_loop(void) {
   }
 
   if (((HAL_GetTick() - last_tick) >= 25) || (frame_counter != last_frame)) {
+
     if(syncState == SYNC_STATE_SEARCH) {
       scan_sync_voltage();
     } 
@@ -963,6 +962,14 @@ void video_sync_loop(void) {
             COMP_set_sync(&videoInputs[activeVideoInput]);
             set_video_source(OPAMP_CONST_DAC);
             set_black_level(DAC_BLACK);
+          } else if (syncMode == EXTERNAL) {
+            LL_DMA_DisableChannel(DMA_OSD_OPAMP);
+            LL_DMA_DisableChannel(DMA_OSD_DAC);
+            #ifdef USE_COLOR
+            LL_DMA_DisableChannel(DMA_OSD_COLOR);
+            #endif
+            COMP_set_sync(&videoInputs[activeVideoInput]);
+            set_video_source(videoInputs[activeVideoInput].opampInput);
           }
           sync_lost = SYNC_LOST_FRAMES_THRESHOLD;
         }
@@ -1005,17 +1012,28 @@ void setSyncMode(syncMode_t mode) {
 
 }
 
-#if (VIDEO1_INPUT_ENABLED == true && VIDEO2_INPUT_ENABLED == true)
-void cameraControl1_changed(bool value) {
-  if(value) {
-    TRACE_INFO("CAM SWITCH on\n");
+#if (VIDEO1_INPUT_ENABLED + VIDEO2_INPUT_ENABLED + VIDEO3_INPUT_ENABLED > 1)
+void cameraControl_changed() {
+  uint8_t ccInput = fc.status.cameraControl1;
+  if(video_input_count > 2) {
+    ccInput += fc.status.cameraControl2 << 1;
+  }
+
+  if(ccInput < video_input_count && ccInput != activeVideoInput) {
+    TRACE_INFO("CAM SWITCH %i\n", ccInput);
     if (settings.camswitchEnabled)
-      set_video_input(1);
-  } else {
-    
-    TRACE_INFO("CAM SWITCH off\n");
-    if (settings.camswitchEnabled)
-      set_video_input(0);
+      set_video_input(ccInput);
   }
 }
+
+void cameraControl1_changed(bool value) {
+  UNUSED(value);
+  cameraControl_changed();
+}
+
+void cameraControl2_changed(bool value) {
+  UNUSED(value);
+  cameraControl_changed();
+}
+
 #endif

@@ -3,7 +3,6 @@
  * Copyright (C) 2025 Vitaliy N <vitaliy.nimych@gmail.com>
  */
 #include "main.h"
-#include "led.h"
 
 void COMP2_Init(void)
 {
@@ -80,7 +79,6 @@ void COMP_Init(void)
 
 EXEC_RAM void COMP_set_sync(const videoInput_t *input)
 {
-    //todo
     if(input == NULL) {
       LL_TIM_SetETRSource(TIM_SYNC, LL_TIM_TIM2_ETRSOURCE_COMP3);
       LL_TIM_SetRemap(TIM_SYNC, LL_TIM_TIM2_TI2_RMP_COMP3);

@@ -30,8 +30,8 @@
 #include "video_graphics.h"
 #endif
 
-#define LED_BLINK_INTERVAL 500 // milliseconds
-#define DEBUG_LOOP_INTERVAL 200 // milliseconds
+#define LED_BLINK_INTERVAL 100 // milliseconds
+#define DEBUG_LOOP_INTERVAL 1000 // milliseconds
 #define LOGO_TIMEOUT_MS 4000 // 4 seconds
 
 void led_blink(void);
@@ -106,8 +106,7 @@ int main (void)
     vtx_power_levels_init();   // after flash_init(), before rf_pa_init()/first MSP config
 #endif
 
-    led_set(2, RGB_RED);
-    led_set(1, RGB_GREEN);
+    led_set(2, RGB_BLUE);
     video_overlay_init();
 
 #if defined(USE_GRAPHICS)

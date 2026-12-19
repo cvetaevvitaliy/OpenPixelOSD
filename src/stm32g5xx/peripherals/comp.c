@@ -47,29 +47,15 @@ void COMP5_Init(void)
 
 }
 
-void COMP8_Init(void)
-{
-  LL_APB3_GRP1_EnableClock(LL_APB3_GRP1_PERIPH_COMP8);
-
-  /* LL_COMP_SetCommonWindowMode(LL_COMP_COMMON_INSTANCE(COMP8), LL_COMP_WINDOW_DISABLE); */
-  /* LL_COMP_SetCommonWindowOutput(LL_COMP_COMMON_INSTANCE(COMP8), LL_COMP_WINDOW_OUTPUT_INDEPT); */
-  LL_COMP_ConfigInputs(COMP8, LL_COMP_INPUT_MINUS_VREFINT, LL_COMP_INPUT_PLUS_IO2);
-  LL_COMP_SetInputHysteresis(COMP8, LL_COMP_HYSTERESIS_NONE);
-  LL_COMP_SetOutputPolarity(COMP8, LL_COMP_OUTPUTPOL_NONINVERTED);
-}
-
 void COMP_Init(void)
 {
   COMP1_Init();
   COMP4_Init();
   COMP5_Init();
-  COMP8_Init();
 
   LL_COMP_Enable(COMP1);
   LL_COMP_Enable(COMP4);
   LL_COMP_Enable(COMP5);
-  LL_COMP_Enable(COMP8);
-
 }
 
 void COMP_set_sync(const videoInput_t *input)
@@ -80,7 +66,6 @@ void COMP_set_sync(const videoInput_t *input)
       LL_TIM_SetETRSource(TIM_SYNC, LL_TIM_TIM3_ETR_IN_GPIO);
       return;
     }
-
 
     LL_COMP_SetInputPlus(input->comp, input->compInput);
 

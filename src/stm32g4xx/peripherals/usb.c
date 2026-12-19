@@ -34,7 +34,7 @@ static void usb_uart_start_transmit(void);
 
 static void print_banner(void)
 {
-    //printf("\033[2J\033[H"); // Clear console
+    printf("\033[2J\033[H"); // Clear console
     printf(OPENPIXELOSD_BANNER);
     printf("Using USB may introduce artifacts into the analog signal.\r\n");
 }
