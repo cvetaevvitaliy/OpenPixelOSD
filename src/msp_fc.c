@@ -43,8 +43,13 @@ void msp_reboot(uint8_t rebootMode)
     if (rebootMode >= MSP_REBOOT_COUNT)
         return;
 
+#if IS_G5
+    LL_PWR_DisableRTCDomainWriteProtection();
+    LL_TAMP_BKP_SetRegister(LL_TAMP_BKP_DR1, rebootMode);
+    LL_TAMP_BKP_GetRegister(LL_TAMP_BKP_DR1);
+#else
     LL_RTC_BKP_SetRegister(RTC, LL_RTC_BKP_DR1, rebootMode);
-
+#endif
     __disable_irq();
     NVIC_SystemReset();
 }

@@ -2,6 +2,8 @@
 #include "led.h"
 
 #define RGB_TOGGLE_BIT          (1<<24)
+#define WS_LO_NS                300
+#define WS_HI_NS                800
 
 extern uint32_t opamp_buff[];
 
@@ -74,7 +76,7 @@ void led_toggle(uint8_t idx) {
 }
 
 void RGB_led_send(void) {
-#if defined(RGBLED_TIM8_CH1_Pin)
+#if defined(RGBLED_Pin)
   rgb_buffer = (uint8_t*)opamp_buff;
 
   uint8_t idx = 0;
@@ -84,23 +86,28 @@ void RGB_led_send(void) {
     
       for(uint8_t x=0; x<24; x++) {
         if(!(rgbLed[c] & RGB_TOGGLE_BIT) && ((rgbLed[c]<<x) & 0x800000)) {
-          rgb_buffer[idx] = 148;
+          rgb_buffer[idx] = SYSCLCKMHZ * WS_HI_NS / 1000;
         } else {
-          rgb_buffer[idx] = 64;
+          rgb_buffer[idx] = SYSCLCKMHZ * WS_LO_NS / 1000;
         }
         idx++;
       }
   }
   rgb_buffer[idx++] = 0;
+  rgb_buffer[idx++] = 0;
+  rgb_buffer[idx++] = 0;
+  rgb_buffer[idx++] = 0;
 
   LL_TIM_DisableCounter(TIM8);
-  LL_DMA_DisableChannel(DMA2, LL_DMA_CHANNEL_5);
-  LL_DMA_SetMemoryAddress(DMA2, LL_DMA_CHANNEL_5, (uint32_t)&rgb_buffer[0]);
-  LL_DMA_SetPeriphAddress(DMA2, LL_DMA_CHANNEL_5, (uint32_t)&TIM8->CCR1);
-  LL_DMA_SetDataLength(DMA2, LL_DMA_CHANNEL_5, idx);
-  
-  LL_TIM_OC_SetCompareCH1(TIM8, 0);
-  LL_DMA_EnableChannel(DMA2, LL_DMA_CHANNEL_5);
+  LL_TIM_OC_SetCompareCH3(TIM8, 1);
+
+  LL_DMA_DisableChannel(DMA_RGBLED);
+  LL_DMA_SetSrcAddress(DMA_RGBLED, (uint32_t)&rgb_buffer[0]);
+  LL_DMA_SetDestAddress(DMA_RGBLED, (uint32_t)&RGBLED_TIM_CCR);
+  LL_DMA_SetBlkDataLength(DMA_RGBLED, idx);
+  LL_DMA_EnableChannel(DMA_RGBLED);
+
   LL_TIM_EnableCounter(TIM8);
+  
 #endif
 }

@@ -2,7 +2,7 @@
 /**
  * Copyright (C) 2025 Vitaliy N <vitaliy.nimych@gmail.com>
  */
-#include "flash.h"
+#include "eeprom.h"
 #include "main.h"
 #include "video_overlay.h"
 #include "vtx_msp.h"

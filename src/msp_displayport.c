@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include "msp_displayport.h"
 #include "canvas_char.h"
-#include "fonts/update_font.h"
+#include "update_font.h"
 #include "main.h"
 #include "msp.h"
 #include "uart.h"
