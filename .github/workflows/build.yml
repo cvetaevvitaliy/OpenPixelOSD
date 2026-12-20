@@ -47,9 +47,13 @@ jobs:
             variant_flag: "-DTARGET_BOARD=GENERIC_VTX_PA_RTC76401"
             job_name: STM32G474_GENERIC_VTX_PA_RTC76401
 
+          # STM32G5 targets
           - mcu: STM32G564
             variant_flag: "-DTARGET_BOARD=GENERIC_G5 -DBUILD_VARIANT=GRAPHICS+COLOR"
             job_name: STM32G564_GENERIC_COLOR_GRAPHICS
+          - mcu: STM32G564
+            variant_flag: "-DTARGET_BOARD=GENERIC_G5_VTX -DBUILD_VARIANT=GRAPHICS+COLOR"
+            job_name: STM32G564_GENERIC_VTX_COLOR_GRAPHICS
     steps:
     - name: Checkout
       uses: actions/checkout@v4
